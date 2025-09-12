@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+
+{% block title %}Analysis Results - Survey Analysis System{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        <!-- Success Header -->
+        <div class="text-center mb-5 fade-in-up">
+            <div class="feature-icon mx-auto mb-3 pulse">
+                <i class="fas fa-check-circle"></i>
+            </div>
+            <h1 class="display-4 fw-bold text-dark mb-3">
+                Analysis Complete!
+            </h1>
+            <p class="lead text-muted">
+                Your survey data has been successfully processed
+            </p>
+        </div>
+
+        <!-- Main Results Card -->
+        <div class="card shadow-lg results-card fade-in-up" style="animation-delay: 0.2s;">
+            <div class="card-header">
+                <h2 class="card-title mb-0 text-center">
+                    <i class="fas fa-trophy me-2"></i>
+                    Generated Reports
+                </h2>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-success">
+                    <div class="d-flex align-items-center">
+                        <div class="feature-icon me-3" style="width: 50px; height: 50px; font-size: 1.2rem;">
+                            <i class="fas fa-magic"></i>
+                        </div>
+                        <div>
+                            <strong>Success!</strong> Your survey data has been analyzed and <strong>{{ total_files }} PDF reports</strong> have been generated.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-lg-8">
+                        <h4 class="mb-4">
+                            <i class="fas fa-file-pdf text-danger me-2"></i>
+                            Available Reports
+                        </h4>
+                        <div class="row">
+                            {% for pdf_file in pdf_files %}
+                                <div class="col-md-6 mb-3">
+                                    <div class="download-item">
+                                        <div class="d-flex align-items-center mb-2">
+                                            <div class="feature-icon me-3" style="width: 40px; height: 40px; font-size: 1rem;">
+                                                <i class="fas fa-file-pdf"></i>
+                                            </div>
+                                            <div class="flex-grow-1">
+                                                <h6 class="mb-1">{{ pdf_file.replace('_Analysis.pdf', '').replace('_', ' ') }}</h6>
+                                                {% if 'Overall_Summary' in pdf_file %}
+                                                    <span class="badge bg-primary">Summary Report</span>
+                                                {% else %}
+                                                    <span class="badge bg-secondary">Individual Report</span>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                        <a href="{{ url_for('download_file', session_id=session_id, filename=pdf_file) }}" 
+                                           class="btn btn-primary btn-sm w-100">
+                                            <i class="fas fa-download me-1"></i>
+                                            Download
+                                        </a>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <div class="card bg-light h-100">
+                            <div class="card-body text-center">
+                                <div class="feature-icon mx-auto mb-3">
+                                    <i class="fas fa-list-alt"></i>
+                                </div>
+                                <h5 class="card-title">Report Contents</h5>
+                                <ul class="list-unstyled">
+                                    <li class="mb-2">
+                                        <i class="fas fa-chart-line text-primary me-2"></i>
+                                        Facilitator Performance
+                                    </li>
+                                    <li class="mb-2">
+                                        <i class="fas fa-graduation-cap text-primary me-2"></i>
+                                        Course Evaluation
+                                    </li>
+                                    <li class="mb-2">
+                                        <i class="fas fa-comments text-primary me-2"></i>
+                                        Student Comments
+                                    </li>
+                                    <li class="mb-2">
+                                        <i class="fas fa-users text-primary me-2"></i>
+                                        Demographics
+                                    </li>
+                                    <li class="mb-2">
+                                        <i class="fas fa-star text-primary me-2"></i>
+                                        Testimonials
+                                    </li>
+                                    <li class="mb-2">
+                                        <i class="fas fa-trophy text-primary me-2"></i>
+                                        Key Metrics
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="mt-5">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <a href="{{ url_for('index') }}" class="btn btn-primary btn-lg w-100">
+                                <i class="fas fa-upload me-2"></i>
+                                Analyze Another File
+                            </a>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <button class="btn btn-success btn-lg w-100" onclick="downloadAll()">
+                                <i class="fas fa-download me-2"></i>
+                                Download All Reports
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Info Alert -->
+                <div class="mt-4">
+                    <div class="alert alert-info">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-info-circle me-3"></i>
+                            <div>
+                                <strong>Note:</strong> These reports will be available for download for a limited time. Please save them to your device.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function downloadAll() {
+    {% for pdf_file in pdf_files %}
+        setTimeout(() => {
+            window.open("{{ url_for('download_file', session_id=session_id, filename=pdf_file) }}", "_blank");
+        }, {{ loop.index0 * 500 }});
+    {% endfor %}
+}
+</script>
+{% endblock %}

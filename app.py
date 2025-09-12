@@ -1,0 +1,104 @@
+from flask import Flask, render_template, request, redirect, url_for, flash, send_file, jsonify
+import os
+import tempfile
+import shutil
+from werkzeug.utils import secure_filename
+from survey_analyzer import SurveyAnalysisPDFSystem
+import uuid
+
+app = Flask(__name__)
+app.secret_key = 'your-secret-key-here'  # Change this in production
+
+# Configuration
+UPLOAD_FOLDER = 'uploads'
+RESULTS_FOLDER = 'results'
+ALLOWED_EXTENSIONS = {'csv'}
+
+# Create directories if they don't exist
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+os.makedirs(RESULTS_FOLDER, exist_ok=True)
+
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@app.route('/upload', methods=['POST'])
+def upload_file():
+    if 'file' not in request.files:
+        flash('No file selected')
+        return redirect(url_for('index'))
+    
+    file = request.files['file']
+    if file.filename == '':
+        flash('No file selected')
+        return redirect(url_for('index'))
+    
+    if file and allowed_file(file.filename):
+        try:
+            # Generate unique session ID
+            session_id = str(uuid.uuid4())
+            session_folder = os.path.join(RESULTS_FOLDER, session_id)
+            os.makedirs(session_folder, exist_ok=True)
+            
+            # Save uploaded file
+            filename = secure_filename(file.filename)
+            file_path = os.path.join(session_folder, filename)
+            file.save(file_path)
+            
+            # Run analysis
+            analyzer = SurveyAnalysisPDFSystem(file_path)
+            analyzer.generate_all_pdf_reports()
+            
+            # Move generated PDFs to session folder
+            source_folder = 'facilitator_pdf_reports'
+            if os.path.exists(source_folder):
+                for pdf_file in os.listdir(source_folder):
+                    if pdf_file.endswith('.pdf'):
+                        shutil.move(
+                            os.path.join(source_folder, pdf_file),
+                            os.path.join(session_folder, pdf_file)
+                        )
+            
+            # Get list of generated files
+            pdf_files = [f for f in os.listdir(session_folder) if f.endswith('.pdf')]
+            
+            return render_template('results.html', 
+                                 session_id=session_id, 
+                                 pdf_files=pdf_files,
+                                 total_files=len(pdf_files))
+            
+        except Exception as e:
+            flash(f'Error processing file: {str(e)}')
+            return redirect(url_for('index'))
+    
+    else:
+        flash('Invalid file type. Please upload a CSV file.')
+        return redirect(url_for('index'))
+
+@app.route('/download/<session_id>/<filename>')
+def download_file(session_id, filename):
+    file_path = os.path.join(RESULTS_FOLDER, session_id, filename)
+    if os.path.exists(file_path):
+        return send_file(file_path, as_attachment=True)
+    else:
+        flash('File not found')
+        return redirect(url_for('index'))
+
+@app.route('/results/<session_id>')
+def view_results(session_id):
+    session_folder = os.path.join(RESULTS_FOLDER, session_id)
+    if os.path.exists(session_folder):
+        pdf_files = [f for f in os.listdir(session_folder) if f.endswith('.pdf')]
+        return render_template('results.html', 
+                             session_id=session_id, 
+                             pdf_files=pdf_files,
+                             total_files=len(pdf_files))
+    else:
+        flash('Results not found')
+        return redirect(url_for('index'))
+
+if __name__ == '__main__':
+    app.run(debug=True, host='0.0.0.0', port=3000)

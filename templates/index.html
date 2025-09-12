@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Survey Data - Survey Analysis System{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        <!-- Hero Section -->
+        <div class="text-center mb-5 fade-in-up">
+            <h1 class="display-4 fw-bold text-dark mb-3">
+                <i class="fas fa-chart-line me-3"></i>
+                Data Analysis
+            </h1>
+            <p class="lead text-muted mb-4">
+                Transform your survey data into professional PDF reports with just a few clicks
+            </p>
+        </div>
+
+        <!-- Main Upload Card -->
+        <div class="card shadow-lg fade-in-up" style="animation-delay: 0.2s;">
+            <div class="card-header">
+                <h2 class="card-title mb-0 text-center">
+                    <i class="fas fa-cloud-upload-alt me-2"></i>
+                    Upload Your Survey Data
+                </h2>
+            </div>
+            <div class="card-body">
+                <!-- Upload Form -->
+                <form action="{{ url_for('upload_file') }}" method="post" enctype="multipart/form-data" id="uploadForm">
+                    <div class="mb-4">
+                        <label for="file" class="form-label">Select CSV File:</label>
+                        <input type="file" class="form-control" id="file" name="file" accept=".csv" required>
+                    </div>
+
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary btn-lg" id="uploadBtn">
+                            <i class="fas fa-magic me-2"></i>
+                            Generate Professional Reports
+                        </button>
+                    </div>
+                </form>
+
+                <div class="mt-4">
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Processing time:</strong> Large files may take a few minutes to process. Please be patient.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Features Grid -->
+        <div class="row mt-5">
+            <div class="col-md-6 mb-4">
+                <div class="card h-100 slide-in-left" style="animation-delay: 0.4s;">
+                    <div class="card-body text-center">
+                        <div class="feature-icon mx-auto mb-3">
+                            <i class="fas fa-cogs"></i>
+                        </div>
+                        <h5 class="card-title">How It Works</h5>
+                        <ol class="list-group list-group-numbered list-group-flush">
+                            <li class="list-group-item border-0 px-0">Upload your CSV survey data file</li>
+                            <li class="list-group-item border-0 px-0">System analyzes responses by facilitator</li>
+                            <li class="list-group-item border-0 px-0">Generate professional PDF reports</li>
+                            <li class="list-group-item border-0 px-0">Download individual and summary reports</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 mb-4">
+                <div class="card h-100 slide-in-left" style="animation-delay: 0.6s;">
+                    <div class="card-body text-center">
+                        <div class="feature-icon mx-auto mb-3">
+                            <i class="fas fa-star"></i>
+                        </div>
+                        <h5 class="card-title">Key Features</h5>
+                        <ul class="list-group list-group-flush">
+                            <li class="list-group-item border-0 px-0">
+                                <i class="fas fa-check text-success me-2"></i>
+                                Individual facilitator reports
+                            </li>
+                            <li class="list-group-item border-0 px-0">
+                                <i class="fas fa-check text-success me-2"></i>
+                                Professional PDF formatting
+                            </li>
+                            <li class="list-group-item border-0 px-0">
+                                <i class="fas fa-check text-success me-2"></i>
+                                Comprehensive analysis
+                            </li>
+                            <li class="list-group-item border-0 px-0">
+                                <i class="fas fa-check text-success me-2"></i>
+                                Testimonial information
+                            </li>
+                            <li class="list-group-item border-0 px-0">
+                                <i class="fas fa-check text-success me-2"></i>
+                                Demographics analysis
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Help Section -->
+        <div class="card mt-4 fade-in-up" style="animation-delay: 0.8s;">
+            <div class="card-header">
+                <h5 class="mb-0 text-center">
+                    <i class="fas fa-question-circle me-2"></i>
+                    Need Help?
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-8">
+                        <p class="mb-3">The system expects CSV files with survey data including:</p>
+                        <ul class="list-unstyled">
+                            <li class="mb-2"><i class="fas fa-arrow-right text-primary me-2"></i>Facilitator identification (Q1 column)</li>
+                            <li class="mb-2"><i class="fas fa-arrow-right text-primary me-2"></i>Survey responses (Q2_1 through Q24)</li>
+                            <li class="mb-2"><i class="fas fa-arrow-right text-primary me-2"></i>Course information (CourseTitle, CourseNumber, etc.)</li>
+                        </ul>
+                    </div>
+                    <div class="col-md-4 text-center">
+                        <div class="feature-icon mx-auto mb-3">
+                            <i class="fas fa-headset"></i>
+                        </div>
+                        <p class="text-muted">If you have questions about the expected format, please contact your system administrator.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

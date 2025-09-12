@@ -1,1 +1,126 @@
-# CPP
+# Survey Analysis System
+
+A professional survey analysis system that generates individual PDF reports for each course facilitator and an overall summary report. Available as both a command-line tool and a user-friendly web interface.
+
+## Features
+
+- **Individual Facilitator Reports**: Separate PDF for each instructor with their specific data
+- **Professional PDF Format**: Clean, minimalistic design with proper formatting
+- **Comprehensive Analysis**: Includes all survey questions with proper response scales
+- **Testimonial Information**: Shows students willing to provide testimonials
+- **Demographics Analysis**: Student background information
+- **Key Performance Indicators**: Summary metrics for each facilitator
+- **Web Interface**: User-friendly browser-based interface
+- **File Upload**: Easy CSV file upload and processing
+
+## Quick Start
+
+### Option 1: Web Interface (Recommended)
+
+#### 1. Install Dependencies
+```bash
+pip install -r requirements.txt
+```
+
+#### 2. Start Web Server
+```bash
+python3 run_web.py
+```
+
+#### 3. Open Browser
+Go to: http://localhost:3000
+
+### Option 2: Command Line
+
+#### 1. Install Dependencies
+```bash
+pip install -r requirements.txt
+```
+
+#### 2. Run Analysis
+```bash
+python3 run_analysis.py
+```
+
+Or specify a custom CSV file:
+```bash
+python3 run_analysis.py data/survey_data.csv
+```
+
+## Output
+
+The system generates:
+- Individual PDF reports for each facilitator in `facilitator_pdf_reports/`
+- Overall summary PDF report
+- Professional formatting with tables and bullet points
+
+## Web Interface Features
+
+- **Easy File Upload**: Drag and drop or click to upload CSV files
+- **Real-time Processing**: See progress as your data is analyzed
+- **Instant Downloads**: Download individual or all reports at once
+- **Professional UI**: Clean, modern interface built with Bootstrap
+- **Responsive Design**: Works on desktop, tablet, and mobile devices
+- **Session Management**: Secure file handling with unique session IDs
+
+## File Structure
+
+```
+├── app.py                          # Flask web application
+├── run_web.py                      # Web server startup script
+├── start_web.sh                    # Easy startup script (Unix/Mac)
+├── survey_analyzer.py              # Main analysis system
+├── run_analysis.py                 # Command-line runner script
+├── requirements.txt                # Python dependencies
+├── templates/                      # HTML templates
+│   ├── base.html
+│   ├── index.html
+│   └── results.html
+├── static/                         # CSS and JavaScript
+│   ├── css/style.css
+│   └── js/main.js
+├── data/                           # CSV data files
+├── facilitator_pdf_reports/        # Generated PDF reports
+├── uploads/                        # Temporary upload storage
+├── results/                        # Session-based results
+└── README.md                       # This documentation
+```
+
+## Usage Examples
+
+### Default Usage
+```bash
+python3 run_analysis.py
+```
+Uses the default CSV file in the `data/` directory.
+
+### Custom CSV File
+```bash
+python3 run_analysis.py /path/to/your/survey_data.csv
+```
+
+## Report Contents
+
+Each facilitator report includes:
+- **Overview**: Total responses, courses taught, response rate
+- **Facilitator Performance Analysis**: 7 Likert scale questions
+- **Course Evaluation Analysis**: 7 Likert scale questions  
+- **Course Component Analysis**: 5 usefulness rating questions
+- **Additional Comments**: Student feedback (formatted as bullet points)
+- **Testimonial Information**: Students willing to provide testimonials
+- **Student Demographics**: Background information
+- **Key Performance Indicators**: Summary metrics
+
+## Technical Details
+
+- **Data Processing**: Uses pandas for efficient CSV handling
+- **PDF Generation**: Uses ReportLab for professional PDF creation
+- **Response Scales**: Properly handles Likert scales, usefulness ratings, and demographics
+- **Text Formatting**: Automatically formats long comments as bullet points
+- **Table Design**: Clean vertical tables with all response options shown
+
+## Requirements
+
+- Python 3.6+
+- pandas >= 1.3.0
+- reportlab >= 3.6.0
