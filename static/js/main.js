@@ -95,20 +95,7 @@ function handleFileSelection(file) {
 }
 
 function initializeAnimations() {
-    // Add staggered animations to cards
-    const cards = document.querySelectorAll('.card');
-    cards.forEach(function(card, index) {
-        setTimeout(function() {
-            card.style.opacity = '0';
-            card.style.transform = 'translateY(30px)';
-            card.style.transition = 'all 0.6s ease-out';
-            
-            setTimeout(function() {
-                card.style.opacity = '1';
-                card.style.transform = 'translateY(0)';
-            }, 100);
-        }, index * 150);
-    });
+    // Animations removed for simplicity
 }
 
 function initializeAlerts() {
@@ -117,15 +104,7 @@ function initializeAlerts() {
     alerts.forEach(function(alert) {
         setTimeout(function() {
             if (alert && alert.parentNode) {
-                alert.style.transition = 'all 0.3s ease-out';
-                alert.style.opacity = '0';
-                alert.style.transform = 'translateX(100%)';
-                
-                setTimeout(function() {
-                    if (alert.parentNode) {
-                        alert.parentNode.removeChild(alert);
-                    }
-                }, 300);
+                alert.remove();
             }
         }, 5000);
     });
@@ -165,24 +144,7 @@ function initializeDragAndDrop() {
 }
 
 function initializeScrollAnimations() {
-    // Intersection Observer for scroll animations
-    const observerOptions = {
-        threshold: 0.1,
-        rootMargin: '0px 0px -50px 0px'
-    };
-    
-    const observer = new IntersectionObserver(function(entries) {
-        entries.forEach(function(entry) {
-            if (entry.isIntersecting) {
-                entry.target.classList.add('fade-in-up');
-            }
-        });
-    }, observerOptions);
-    
-    // Observe all cards and feature icons
-    document.querySelectorAll('.card, .feature-icon').forEach(function(el) {
-        observer.observe(el);
-    });
+    // Scroll animations removed for simplicity
 }
 
 function showProgressIndicator() {
