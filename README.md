@@ -4,13 +4,14 @@ A professional survey analysis system that generates individual PDF reports for 
 
 ## Features
 
-- **Individual Facilitator Reports**: Separate PDF for each instructor with their specific data
+- **Multiple Separation Options**: Analyze by Course Facilitator, Course Title, or Full Course Code
+- **Individual Group Reports**: Separate PDF for each group with their specific data
 - **Professional PDF Format**: Clean, minimalistic design with proper formatting
 - **Comprehensive Analysis**: Includes all survey questions with proper response scales
 - **Testimonial Information**: Shows students willing to provide testimonials
 - **Demographics Analysis**: Student background information
-- **Key Performance Indicators**: Summary metrics for each facilitator
-- **Web Interface**: User-friendly browser-based interface
+- **Key Performance Indicators**: Summary metrics for each group
+- **Web Interface**: User-friendly browser-based interface with separation method selection
 - **File Upload**: Easy CSV file upload and processing
 
 ## Quick Start
@@ -92,17 +93,24 @@ The system generates:
 ```bash
 python3 run_analysis.py
 ```
-Uses the default CSV file in the `data/` directory.
+Uses the default CSV file in the `data/` directory with facilitator separation.
 
-### Custom CSV File
+### Custom CSV File and Separation Method
 ```bash
-python3 run_analysis.py /path/to/your/survey_data.csv
+python3 run_analysis.py /path/to/your/survey_data.csv facilitator
+python3 run_analysis.py /path/to/your/survey_data.csv course_title
+python3 run_analysis.py /path/to/your/survey_data.csv course_code
 ```
+
+**Separation Methods:**
+- `facilitator` - Separate reports by instructor/facilitator (default)
+- `course_title` - Separate reports by course title
+- `course_code` - Separate reports by full course code
 
 ## Report Contents
 
-Each facilitator report includes:
-- **Overview**: Total responses, courses taught, response rate
+Each group report includes:
+- **Overview**: Total responses, relevant metadata based on separation method, response rate
 - **Facilitator Performance Analysis**: 7 Likert scale questions
 - **Course Evaluation Analysis**: 7 Likert scale questions  
 - **Course Component Analysis**: 5 usefulness rating questions
@@ -110,6 +118,11 @@ Each facilitator report includes:
 - **Testimonial Information**: Students willing to provide testimonials
 - **Student Demographics**: Background information
 - **Key Performance Indicators**: Summary metrics
+
+**Separation Method Details:**
+- **By Facilitator**: Shows courses taught, course numbers, section numbers
+- **By Course Title**: Shows instructors, course codes
+- **By Course Code**: Shows course titles, instructors
 
 ## Technical Details
 
@@ -124,3 +137,6 @@ Each facilitator report includes:
 - Python 3.6+
 - pandas >= 1.3.0
 - reportlab >= 3.6.0
+- flask >= 2.0.0
+- werkzeug >= 2.0.0
+

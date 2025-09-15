@@ -32,6 +32,28 @@
                         <input type="file" class="form-control" id="file" name="file" accept=".csv" required>
                     </div>
 
+                    <div class="mb-4">
+                        <label class="form-label">Separate Analysis By:</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="separation_method" id="facilitator" value="facilitator" checked>
+                            <label class="form-check-label" for="facilitator">
+                                <strong>Course Facilitator/Instructor</strong> - Generate separate reports for each instructor
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="separation_method" id="course_title" value="course_title">
+                            <label class="form-check-label" for="course_title">
+                                <strong>Course Title</strong> - Generate separate reports for each course
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="separation_method" id="course_code" value="course_code">
+                            <label class="form-check-label" for="course_code">
+                                <strong>Full Course Code</strong> - Generate separate reports for each course code
+                            </label>
+                        </div>
+                    </div>
+
                     <div class="d-grid">
                         <button type="submit" class="btn btn-primary btn-lg" id="uploadBtn">
                             <i class="fas fa-magic me-2"></i>

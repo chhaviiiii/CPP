@@ -17,13 +17,14 @@ from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT, TA_JUSTIFY
 
 class SurveyAnalysisPDFSystem:
-    def __init__(self, csv_file_path):
-        """Initialize the system with CSV file path"""
+    def __init__(self, csv_file_path, separation_method='facilitator'):
+        """Initialize the system with CSV file path and separation method"""
         self.csv_file_path = csv_file_path
+        self.separation_method = separation_method  # 'facilitator', 'course_title', 'course_code'
         self.df = None
-        self.facilitators = []
+        self.groups = []  # Will contain facilitators, course titles, or course codes
         self.questions = self.get_question_mapping()
-        self.output_dir = "facilitator_pdf_reports"
+        self.output_dir = "analysis_pdf_reports"
         
         # PDF styles
         self.styles = getSampleStyleSheet()
@@ -150,22 +151,78 @@ class SurveyAnalysisPDFSystem:
         # Clean column names - remove the ImportId metadata
         self.df.columns = [col.split('"')[0] if '"' in col else col for col in self.df.columns]
         
+        # Handle different CSV structures
+        self.standardize_columns()
+        
         print(f"✅ Loaded {len(self.df)} survey responses")
         return self.df
     
-    def identify_facilitators(self):
-        """Identify unique course facilitators"""
-        facilitators = self.df['Q1'].dropna().unique()
-        facilitators = [f for f in facilitators if f.strip() != '']
+    def standardize_columns(self):
+        """Standardize column names for different CSV formats"""
+        # Map common column variations
+        column_mapping = {
+            'Course Title': 'CourseTitle',
+            'Full Course Code': 'CourseCode', 
+            'Instructor': 'Instructor',
+            'Course Number': 'CourseNumber',
+            'Section Number': 'SectionNumber',
+            'Course Section Number': 'CourseSectionNumber'
+        }
         
-        self.facilitators = facilitators
+        # Apply column mapping
+        for old_name, new_name in column_mapping.items():
+            if old_name in self.df.columns and new_name not in self.df.columns:
+                self.df[new_name] = self.df[old_name]
         
-        print(f"\n📋 Found {len(facilitators)} unique facilitators:")
-        for i, facilitator in enumerate(facilitators, 1):
-            count = len(self.df[self.df['Q1'] == facilitator])
-            print(f"   {i}. {facilitator} ({count} responses)")
+        # For facilitator-based analysis, use Q1 or Instructor column
+        if self.separation_method == 'facilitator':
+            if 'Q1' in self.df.columns:
+                self.df['Facilitator'] = self.df['Q1']
+            elif 'Instructor' in self.df.columns:
+                self.df['Facilitator'] = self.df['Instructor']
+            else:
+                raise ValueError("No facilitator column found (Q1 or Instructor)")
         
-        return facilitators
+        # For course title analysis
+        elif self.separation_method == 'course_title':
+            if 'CourseTitle' not in self.df.columns:
+                raise ValueError("No Course Title column found")
+        
+        # For course code analysis  
+        elif self.separation_method == 'course_code':
+            if 'CourseCode' not in self.df.columns:
+                raise ValueError("No Full Course Code column found")
+    
+    def identify_groups(self):
+        """Identify unique groups based on separation method"""
+        if self.separation_method == 'facilitator':
+            groups = self.df['Facilitator'].dropna().unique()
+            groups = [g for g in groups if str(g).strip() != '']
+            group_name = "facilitators"
+        elif self.separation_method == 'course_title':
+            groups = self.df['CourseTitle'].dropna().unique()
+            groups = [g for g in groups if str(g).strip() != '']
+            group_name = "course titles"
+        elif self.separation_method == 'course_code':
+            groups = self.df['CourseCode'].dropna().unique()
+            groups = [g for g in groups if str(g).strip() != '']
+            group_name = "course codes"
+        else:
+            raise ValueError(f"Invalid separation method: {self.separation_method}")
+        
+        self.groups = groups
+        
+        print(f"\n📋 Found {len(groups)} unique {group_name}:")
+        for i, group in enumerate(groups, 1):
+            if self.separation_method == 'facilitator':
+                count = len(self.df[self.df['Facilitator'] == group])
+            elif self.separation_method == 'course_title':
+                count = len(self.df[self.df['CourseTitle'] == group])
+            elif self.separation_method == 'course_code':
+                count = len(self.df[self.df['CourseCode'] == group])
+            print(f"   {i}. {group} ({count} responses)")
+        
+        return groups
     
     def create_output_directory(self):
         """Create output directory for reports"""
@@ -173,27 +230,43 @@ class SurveyAnalysisPDFSystem:
             os.makedirs(self.output_dir)
             print(f"📁 Created output directory: {self.output_dir}")
     
-    def analyze_facilitator_data(self, facilitator):
-        """Analyze data for a specific facilitator"""
-        facilitator_data = self.df[self.df['Q1'] == facilitator].copy()
+    def analyze_group_data(self, group):
+        """Analyze data for a specific group (facilitator, course title, or course code)"""
+        if self.separation_method == 'facilitator':
+            group_data = self.df[self.df['Facilitator'] == group].copy()
+        elif self.separation_method == 'course_title':
+            group_data = self.df[self.df['CourseTitle'] == group].copy()
+        elif self.separation_method == 'course_code':
+            group_data = self.df[self.df['CourseCode'] == group].copy()
+        else:
+            raise ValueError(f"Invalid separation method: {self.separation_method}")
         
-        if len(facilitator_data) == 0:
+        if len(group_data) == 0:
             return None
         
         analysis = {
-            'facilitator': facilitator,
-            'total_responses': len(facilitator_data),
-            'courses': facilitator_data['CourseTitle'].dropna().unique().tolist(),
-            'course_numbers': facilitator_data['CourseNumber'].dropna().unique().tolist(),
-            'section_numbers': facilitator_data['SectionNumber'].dropna().unique().tolist(),
-            'course_sections': facilitator_data['CourseSectionNumber'].dropna().unique().tolist(),
+            'group_name': group,
+            'separation_method': self.separation_method,
+            'total_responses': len(group_data),
             'responses': {}
         }
         
+        # Add relevant metadata based on separation method
+        if self.separation_method == 'facilitator':
+            analysis['courses'] = group_data['CourseTitle'].dropna().unique().tolist() if 'CourseTitle' in group_data.columns else []
+            analysis['course_numbers'] = group_data['CourseNumber'].dropna().unique().tolist() if 'CourseNumber' in group_data.columns else []
+            analysis['section_numbers'] = group_data['SectionNumber'].dropna().unique().tolist() if 'SectionNumber' in group_data.columns else []
+        elif self.separation_method == 'course_title':
+            analysis['instructors'] = group_data['Instructor'].dropna().unique().tolist() if 'Instructor' in group_data.columns else []
+            analysis['course_codes'] = group_data['CourseCode'].dropna().unique().tolist() if 'CourseCode' in group_data.columns else []
+        elif self.separation_method == 'course_code':
+            analysis['course_titles'] = group_data['CourseTitle'].dropna().unique().tolist() if 'CourseTitle' in group_data.columns else []
+            analysis['instructors'] = group_data['Instructor'].dropna().unique().tolist() if 'Instructor' in group_data.columns else []
+        
         # Analyze each question
         for q_code, q_desc in self.questions.items():
-            if q_code in facilitator_data.columns:
-                responses = facilitator_data[q_code].dropna()
+            if q_code in group_data.columns:
+                responses = group_data[q_code].dropna()
                 
                 if len(responses) > 0:
                     if q_code in ['Q7_1', 'Q8_1']:  # Numeric questions
@@ -378,18 +451,270 @@ class SurveyAnalysisPDFSystem:
         
         return table
     
-    def generate_facilitator_pdf(self, analysis):
-        """Generate PDF report for a facilitator"""
-        facilitator_name = analysis['facilitator'].replace(' ', '_').replace(',', '')
-        filename = f"{facilitator_name}_Analysis.pdf"
+    def generate_executive_summary(self, analysis):
+        """Generate intelligent executive summary with key findings"""
+        summary_points = []
+        
+        # Calculate overall satisfaction metrics
+        facilitator_satisfaction = self.calculate_satisfaction_score(analysis, 'facilitator')
+        course_satisfaction = self.calculate_satisfaction_score(analysis, 'course')
+        
+        # Overall performance assessment
+        if facilitator_satisfaction >= 80:
+            summary_points.append(f"<b>Excellent Facilitator Performance:</b> {facilitator_satisfaction:.1f}% positive rating")
+        elif facilitator_satisfaction >= 60:
+            summary_points.append(f"<b>Good Facilitator Performance:</b> {facilitator_satisfaction:.1f}% positive rating")
+        else:
+            summary_points.append(f"<b>Facilitator Performance Needs Improvement:</b> {facilitator_satisfaction:.1f}% positive rating")
+        
+        if course_satisfaction >= 80:
+            summary_points.append(f"<b>Excellent Course Quality:</b> {course_satisfaction:.1f}% positive rating")
+        elif course_satisfaction >= 60:
+            summary_points.append(f"<b>Good Course Quality:</b> {course_satisfaction:.1f}% positive rating")
+        else:
+            summary_points.append(f"<b>Course Quality Needs Improvement:</b> {course_satisfaction:.1f}% positive rating")
+        
+        # Response volume assessment
+        if analysis['total_responses'] >= 10:
+            summary_points.append(f"<b>Strong Response Rate:</b> {analysis['total_responses']} responses provide reliable insights")
+        elif analysis['total_responses'] >= 5:
+            summary_points.append(f"<b>Moderate Response Rate:</b> {analysis['total_responses']} responses provide some insights")
+        else:
+            summary_points.append(f"<b>Limited Response Rate:</b> {analysis['total_responses']} responses - consider additional feedback collection")
+        
+        # Key concerns identification
+        concerns = self.identify_key_concerns(analysis)
+        if concerns:
+            summary_points.append(f"<b>Key Areas for Improvement:</b> {', '.join(concerns[:3])}")
+        
+        # Positive highlights
+        highlights = self.identify_positive_highlights(analysis)
+        if highlights:
+            summary_points.append(f"<b>Strengths:</b> {', '.join(highlights[:3])}")
+        
+        # Testimonial willingness
+        testimonial_rate = self.calculate_testimonial_rate(analysis)
+        if testimonial_rate > 0:
+            summary_points.append(f"<b>Student Advocacy:</b> {testimonial_rate:.1f}% of students willing to provide testimonials")
+        
+        return summary_points
+    
+    def calculate_satisfaction_score(self, analysis, category):
+        """Calculate overall satisfaction score for facilitator or course"""
+        if category == 'facilitator':
+            questions = ['Q2_1', 'Q2_2', 'Q2_3', 'Q2_4', 'Q2_5', 'Q2_6', 'Q2_7']
+        elif category == 'course':
+            questions = ['Q4_1', 'Q4_2', 'Q4_3', 'Q4_4', 'Q4_5', 'Q4_6', 'Q4_7']
+        else:
+            return 0
+        
+        total_score = 0
+        question_count = 0
+        
+        for q_code in questions:
+            if q_code in analysis['responses']:
+                data = analysis['responses'][q_code]
+                if data['type'] == 'categorical':
+                    positive_responses = ['Strongly Agree', 'Agree']
+                    positive_count = sum(data['distribution'].get(resp, 0) for resp in positive_responses)
+                    if data['count'] > 0:
+                        score = (positive_count / data['count']) * 100
+                        total_score += score
+                        question_count += 1
+        
+        return total_score / question_count if question_count > 0 else 0
+    
+    def identify_key_concerns(self, analysis):
+        """Identify key areas of concern from survey responses"""
+        concerns = []
+        
+        # Check for low satisfaction in facilitator questions
+        facilitator_questions = ['Q2_1', 'Q2_2', 'Q2_3', 'Q2_4', 'Q2_5', 'Q2_6', 'Q2_7']
+        for q_code in facilitator_questions:
+            if q_code in analysis['responses']:
+                data = analysis['responses'][q_code]
+                if data['type'] == 'categorical':
+                    negative_responses = ['Strongly Disagree', 'Disagree']
+                    negative_count = sum(data['distribution'].get(resp, 0) for resp in negative_responses)
+                    if data['count'] > 0 and (negative_count / data['count']) > 0.3:  # More than 30% negative
+                        concerns.append("Facilitator communication")
+                        break
+        
+        # Check for low satisfaction in course questions
+        course_questions = ['Q4_1', 'Q4_2', 'Q4_3', 'Q4_4', 'Q4_5', 'Q4_6', 'Q4_7']
+        for q_code in course_questions:
+            if q_code in analysis['responses']:
+                data = analysis['responses'][q_code]
+                if data['type'] == 'categorical':
+                    negative_responses = ['Strongly Disagree', 'Disagree']
+                    negative_count = sum(data['distribution'].get(resp, 0) for resp in negative_responses)
+                    if data['count'] > 0 and (negative_count / data['count']) > 0.3:  # More than 30% negative
+                        concerns.append("Course content quality")
+                        break
+        
+        # Check for low usefulness ratings
+        usefulness_questions = ['Q5_1', 'Q5_2', 'Q5_3', 'Q5_4', 'Q5_5']
+        for q_code in usefulness_questions:
+            if q_code in analysis['responses']:
+                data = analysis['responses'][q_code]
+                if data['type'] == 'categorical':
+                    low_ratings = ['Not useful', 'Somewhat useful']
+                    low_count = sum(data['distribution'].get(resp, 0) for resp in low_ratings)
+                    if data['count'] > 0 and (low_count / data['count']) > 0.4:  # More than 40% low ratings
+                        concerns.append("Course material usefulness")
+                        break
+        
+        return list(set(concerns))  # Remove duplicates
+    
+    def identify_positive_highlights(self, analysis):
+        """Identify positive highlights from survey responses"""
+        highlights = []
+        
+        # Check for high satisfaction in facilitator questions
+        facilitator_questions = ['Q2_1', 'Q2_2', 'Q2_3', 'Q2_4', 'Q2_5', 'Q2_6', 'Q2_7']
+        positive_count = 0
+        total_questions = 0
+        
+        for q_code in facilitator_questions:
+            if q_code in analysis['responses']:
+                data = analysis['responses'][q_code]
+                if data['type'] == 'categorical':
+                    positive_responses = ['Strongly Agree', 'Agree']
+                    pos_count = sum(data['distribution'].get(resp, 0) for resp in positive_responses)
+                    if data['count'] > 0 and (pos_count / data['count']) > 0.7:  # More than 70% positive
+                        positive_count += 1
+                    total_questions += 1
+        
+        if total_questions > 0 and (positive_count / total_questions) > 0.6:
+            highlights.append("Strong facilitator performance")
+        
+        # Check for high usefulness ratings
+        usefulness_questions = ['Q5_1', 'Q5_2', 'Q5_3', 'Q5_4', 'Q5_5']
+        high_usefulness = 0
+        total_usefulness = 0
+        
+        for q_code in usefulness_questions:
+            if q_code in analysis['responses']:
+                data = analysis['responses'][q_code]
+                if data['type'] == 'categorical':
+                    high_ratings = ['Very useful', 'Extremely useful']
+                    high_count = sum(data['distribution'].get(resp, 0) for resp in high_ratings)
+                    if data['count'] > 0 and (high_count / data['count']) > 0.6:  # More than 60% high ratings
+                        high_usefulness += 1
+                    total_usefulness += 1
+        
+        if total_usefulness > 0 and (high_usefulness / total_usefulness) > 0.5:
+            highlights.append("Highly useful course materials")
+        
+        return highlights
+    
+    def calculate_testimonial_rate(self, analysis):
+        """Calculate percentage of students willing to provide testimonials"""
+        if 'Q24' in analysis['responses']:
+            data = analysis['responses']['Q24']
+            if data['type'] == 'categorical':
+                yes_count = data['distribution'].get('Yes', 0)
+                no_count = data['distribution'].get('No', 0)
+                total = yes_count + no_count
+                return (yes_count / total) * 100 if total > 0 else 0
+        return 0
+    
+    def generate_kpi_section(self, analysis):
+        """Generate Key Performance Indicators table"""
+        facilitator_score = self.calculate_satisfaction_score(analysis, 'facilitator')
+        course_score = self.calculate_satisfaction_score(analysis, 'course')
+        testimonial_rate = self.calculate_testimonial_rate(analysis)
+        
+        # Calculate average study time if available
+        avg_study_time = 0
+        if 'Q7_1' in analysis['responses']:
+            study_data = analysis['responses']['Q7_1']
+            if study_data['type'] == 'numeric' and study_data['mean']:
+                avg_study_time = study_data['mean']
+        
+        kpi_data = [
+            ['Metric', 'Score', 'Status'],
+            ['Facilitator Satisfaction', f"{facilitator_score:.1f}%", self.get_performance_status(facilitator_score)],
+            ['Course Quality', f"{course_score:.1f}%", self.get_performance_status(course_score)],
+            ['Testimonial Willingness', f"{testimonial_rate:.1f}%", self.get_performance_status(testimonial_rate)],
+            ['Average Study Time', f"{avg_study_time:.1f} hrs/week", 'N/A']
+        ]
+        
+        kpi_table = Table(kpi_data, colWidths=[2.5*inch, 1.5*inch, 1.5*inch])
+        kpi_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.lightgrey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.black),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 8),
+            ('BACKGROUND', (0, 1), (-1, -1), colors.white),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.black),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')
+        ]))
+        
+        return kpi_table
+    
+    def get_performance_status(self, score):
+        """Get performance status based on score"""
+        if score >= 80:
+            return "Excellent"
+        elif score >= 60:
+            return "Good"
+        elif score >= 40:
+            return "Fair"
+        else:
+            return "Needs Improvement"
+    
+    def analyze_question_group(self, analysis, questions, group_type):
+        """Analyze a group of questions and return formatted content"""
+        from reportlab.platypus import KeepTogether
+        
+        content = []
+        
+        for q_code in questions:
+            if q_code in analysis['responses']:
+                data = analysis['responses'][q_code]
+                
+                # Question title
+                content.append(Paragraph(data['question'], self.styles['CustomSubHeading']))
+                
+                if data['type'] == 'categorical':
+                    # Create table
+                    table = self.create_vertical_table_from_data(data, 'categorical')
+                    content.append(table)
+                    
+                    # Add performance indicator
+                    positive_responses = ['Strongly Agree', 'Agree']
+                    positive_count = sum(data['distribution'].get(resp, 0) for resp in positive_responses)
+                    positive_percentage = (positive_count / data['count']) * 100 if data['count'] > 0 else 0
+                    
+                    status = self.get_performance_status(positive_percentage)
+                    content.append(Paragraph(f"<b>Performance:</b> {positive_percentage:.1f}% positive ({status})", self.styles['CustomBody']))
+                    content.append(Spacer(1, 8))
+        
+        return KeepTogether(content)
+    
+    def generate_group_pdf(self, analysis):
+        """Generate PDF report for a group (facilitator, course title, or course code)"""
+        group_name = analysis['group_name'].replace(' ', '_').replace(',', '').replace(':', '').replace('/', '_')
+        filename = f"{group_name}_Analysis.pdf"
         filepath = os.path.join(self.output_dir, filename)
         
         doc = SimpleDocTemplate(filepath, pagesize=A4, rightMargin=72, leftMargin=72, topMargin=72, bottomMargin=18)
         story = []
         
-        # Title - Instructor Name - Course Section - 2025
-        course_section = analysis['courses'][0] if analysis['courses'] else "Course"
-        title_text = f"{analysis['facilitator']} - {course_section} - 2025"
+        # Title based on separation method
+        if analysis['separation_method'] == 'facilitator':
+            course_section = analysis.get('courses', ['Unknown'])[0] if analysis.get('courses') else 'Unknown'
+            title_text = f"{analysis['group_name']} - {course_section} - 2025"
+        elif analysis['separation_method'] == 'course_title':
+            title_text = f"{analysis['group_name']} - Course Analysis - 2025"
+        elif analysis['separation_method'] == 'course_code':
+            title_text = f"{analysis['group_name']} - Course Code Analysis - 2025"
+        else:
+            title_text = f"{analysis['group_name']} - Analysis - 2025"
+        
         title = Paragraph(title_text, self.styles['CustomTitle'])
         story.append(title)
         story.append(Spacer(1, 12))
@@ -399,38 +724,56 @@ class SurveyAnalysisPDFSystem:
         story.append(Paragraph(date_text, self.styles['CustomBody']))
         story.append(Spacer(1, 20))
         
+        # Executive Summary
+        story.append(Paragraph("Executive Summary", self.styles['CustomHeading']))
+        executive_summary = self.generate_executive_summary(analysis)
+        for point in executive_summary:
+            story.append(Paragraph(point, self.styles['BulletPoint']))
+        story.append(Spacer(1, 20))
+        
         # Overview
         story.append(Paragraph("Overview", self.styles['CustomHeading']))
         
         # Overview as bullet points
         story.append(Paragraph(f"<b>Total Responses:</b> {analysis['total_responses']}", self.styles['BulletPoint']))
-        story.append(Paragraph(f"<b>Courses Taught:</b> {', '.join(analysis['courses'])}", self.styles['BulletPoint']))
-        story.append(Paragraph(f"<b>Course Numbers:</b> {', '.join(analysis['course_numbers'])}", self.styles['BulletPoint']))
-        story.append(Paragraph(f"<b>Section Numbers:</b> {', '.join(analysis['section_numbers'])}", self.styles['BulletPoint']))
-        story.append(Paragraph("<b>Response Rate:</b> 100% completion for facilitator identification", self.styles['BulletPoint']))
+        
+        if analysis['separation_method'] == 'facilitator':
+            if analysis.get('courses'):
+                story.append(Paragraph(f"<b>Courses Taught:</b> {', '.join(analysis['courses'])}", self.styles['BulletPoint']))
+            if analysis.get('course_numbers'):
+                story.append(Paragraph(f"<b>Course Numbers:</b> {', '.join(analysis['course_numbers'])}", self.styles['BulletPoint']))
+            if analysis.get('section_numbers'):
+                story.append(Paragraph(f"<b>Section Numbers:</b> {', '.join(analysis['section_numbers'])}", self.styles['BulletPoint']))
+        elif analysis['separation_method'] == 'course_title':
+            if analysis.get('instructors'):
+                story.append(Paragraph(f"<b>Instructors:</b> {', '.join(analysis['instructors'])}", self.styles['BulletPoint']))
+            if analysis.get('course_codes'):
+                story.append(Paragraph(f"<b>Course Codes:</b> {', '.join(analysis['course_codes'])}", self.styles['BulletPoint']))
+        elif analysis['separation_method'] == 'course_code':
+            if analysis.get('course_titles'):
+                story.append(Paragraph(f"<b>Course Titles:</b> {', '.join(analysis['course_titles'])}", self.styles['BulletPoint']))
+            if analysis.get('instructors'):
+                story.append(Paragraph(f"<b>Instructors:</b> {', '.join(analysis['instructors'])}", self.styles['BulletPoint']))
+        
+        story.append(Paragraph("<b>Response Rate:</b> 100% completion for group identification", self.styles['BulletPoint']))
         
         story.append(Spacer(1, 20))
         
-        # Facilitator Performance
-        story.append(Paragraph("Facilitator Performance Analysis", self.styles['CustomHeading']))
-        facilitator_questions = ['Q2_1', 'Q2_2', 'Q2_3', 'Q2_4', 'Q2_5', 'Q2_6', 'Q2_7']
+        # Key Performance Indicators
+        story.append(Paragraph("Key Performance Indicators", self.styles['CustomHeading']))
+        kpi_data = self.generate_kpi_section(analysis)
+        story.append(kpi_data)
+        story.append(Spacer(1, 20))
         
-        for q_code in facilitator_questions:
-            if q_code in analysis['responses']:
-                data = analysis['responses'][q_code]
-                story.append(Paragraph(data['question'], self.styles['CustomSubHeading']))
-                
-                if data['type'] == 'categorical':
-                    table = self.create_vertical_table_from_data(data, 'categorical')
-                    story.append(table)
-                    
-                    # Calculate positive rating
-                    positive_responses = ['Strongly Agree', 'Agree']
-                    positive_count = sum(data['distribution'].get(resp, 0) for resp in positive_responses)
-                    positive_percentage = (positive_count / data['count']) * 100
-                    
-                    story.append(Spacer(1, 6))
-                    story.append(Spacer(1, 12))
+        # Facilitator Performance Analysis
+        story.append(Paragraph("Facilitator Performance Analysis", self.styles['CustomHeading']))
+        story.append(Paragraph("Students' assessment of instructor effectiveness and teaching quality", self.styles['CustomBody']))
+        story.append(Spacer(1, 8))
+        
+        facilitator_questions = ['Q2_1', 'Q2_2', 'Q2_3', 'Q2_4', 'Q2_5', 'Q2_6', 'Q2_7']
+        facilitator_analysis = self.analyze_question_group(analysis, facilitator_questions, 'facilitator')
+        story.append(facilitator_analysis)
+        story.append(Spacer(1, 20))
         
         # Additional comments
         if 'Q3' in analysis['responses']:
@@ -450,26 +793,16 @@ class SurveyAnalysisPDFSystem:
                         story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
             story.append(Spacer(1, 12))
         
-        # Course Evaluation
+        # Course Evaluation Analysis
         story.append(Paragraph("Course Evaluation Analysis", self.styles['CustomHeading']))
-        course_questions = ['Q4_1', 'Q4_2', 'Q4_3', 'Q4_4', 'Q4_5', 'Q4_6', 'Q4_7']
+        story.append(Paragraph("Students' assessment of course content, structure, and learning outcomes", self.styles['CustomBody']))
+        story.append(Spacer(1, 8))
         
-        for q_code in course_questions:
-            if q_code in analysis['responses']:
-                data = analysis['responses'][q_code]
-                story.append(Paragraph(data['question'], self.styles['CustomSubHeading']))
-                
-                if data['type'] == 'categorical':
-                    table = self.create_vertical_table_from_data(data, 'categorical')
-                    story.append(table)
-                    
-                    # Calculate positive rating
-                    positive_responses = ['Strongly Agree', 'Agree']
-                    positive_count = sum(data['distribution'].get(resp, 0) for resp in positive_responses)
-                    positive_percentage = (positive_count / data['count']) * 100
-                    
-                    story.append(Spacer(1, 6))
-                    story.append(Spacer(1, 12))
+        course_questions = ['Q4_1', 'Q4_2', 'Q4_3', 'Q4_4', 'Q4_5', 'Q4_6', 'Q4_7']
+        course_analysis = self.analyze_question_group(analysis, course_questions, 'course')
+        story.append(course_analysis)
+        story.append(Spacer(1, 20))
+        
         
         # Additional course comments
         if 'Q5' in analysis['responses']:
@@ -489,26 +822,15 @@ class SurveyAnalysisPDFSystem:
                         story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
             story.append(Spacer(1, 12))
         
-        # Course Components
+        # Course Components & Engagement Analysis
         story.append(Paragraph("Course Components & Engagement Analysis", self.styles['CustomHeading']))
-        component_questions = ['Q6_1', 'Q6_2', 'Q6_3', 'Q6_4', 'Q6_5']
+        story.append(Paragraph("Students' assessment of course materials, activities, and learning resources", self.styles['CustomBody']))
+        story.append(Spacer(1, 8))
         
-        for q_code in component_questions:
-            if q_code in analysis['responses']:
-                data = analysis['responses'][q_code]
-                story.append(Paragraph(data['question'], self.styles['CustomSubHeading']))
-                
-                if data['type'] == 'categorical':
-                    table = self.create_vertical_table_from_data(data, 'categorical')
-                    story.append(table)
-                    
-                    # Calculate positive rating
-                    positive_responses = ['Very useful', 'Somewhat useful']
-                    positive_count = sum(data['distribution'].get(resp, 0) for resp in positive_responses)
-                    positive_percentage = (positive_count / data['count']) * 100
-                    
-                    story.append(Spacer(1, 6))
-                    story.append(Spacer(1, 12))
+        component_questions = ['Q6_1', 'Q6_2', 'Q6_3', 'Q6_4', 'Q6_5']
+        component_analysis = self.analyze_question_group(analysis, component_questions, 'component')
+        story.append(component_analysis)
+        story.append(Spacer(1, 20))
         
         # Numeric questions
         for q_code in ['Q7_1', 'Q8_1']:
@@ -650,34 +972,81 @@ class SurveyAnalysisPDFSystem:
         
         story.append(Spacer(1, 20))
         
+        # Recommendations Section
+        story.append(Paragraph("Recommendations", self.styles['CustomHeading']))
+        recommendations = self.generate_recommendations(analysis)
+        for rec in recommendations:
+            story.append(Paragraph(rec, self.styles['BulletPoint']))
+        story.append(Spacer(1, 20))
+        
         # Build PDF
         doc.build(story)
         print(f"📄 Generated PDF report: {filename}")
         return filepath
     
+    def generate_recommendations(self, analysis):
+        """Generate actionable recommendations based on analysis"""
+        recommendations = []
+        
+        facilitator_score = self.calculate_satisfaction_score(analysis, 'facilitator')
+        course_score = self.calculate_satisfaction_score(analysis, 'course')
+        
+        # Facilitator recommendations
+        if facilitator_score < 60:
+            recommendations.append("Consider additional facilitator training or support")
+            recommendations.append("Review communication methods and teaching strategies")
+        elif facilitator_score >= 80:
+            recommendations.append("Maintain current facilitator performance standards")
+            recommendations.append("Consider using this facilitator as a mentor for others")
+        
+        # Course recommendations
+        if course_score < 60:
+            recommendations.append("Review and update course content and materials")
+            recommendations.append("Consider restructuring course delivery methods")
+        elif course_score >= 80:
+            recommendations.append("Continue current course structure and content")
+            recommendations.append("Consider expanding similar course offerings")
+        
+        # Response volume recommendations
+        if analysis['total_responses'] < 5:
+            recommendations.append("Implement strategies to increase survey response rates")
+            recommendations.append("Consider follow-up surveys or alternative feedback methods")
+        
+        # Testimonial recommendations
+        testimonial_rate = self.calculate_testimonial_rate(analysis)
+        if testimonial_rate > 50:
+            recommendations.append("Leverage positive student testimonials for marketing")
+            recommendations.append("Consider creating case studies from student success stories")
+        
+        # General recommendations
+        recommendations.append("Continue regular feedback collection and analysis")
+        recommendations.append("Monitor trends over time to identify improvement patterns")
+        
+        return recommendations
+    
     def generate_all_pdf_reports(self):
-        """Generate PDF reports for all facilitators"""
+        """Generate PDF reports for all groups"""
         print("🚀 Starting automated PDF report generation...")
         
         # Load and clean data
         self.load_and_clean_data()
         
-        # Identify facilitators
-        self.identify_facilitators()
+        # Identify groups
+        self.identify_groups()
         
         # Create output directory
         self.create_output_directory()
         
-        # Generate PDF reports for each facilitator
+        # Generate PDF reports for each group
         generated_files = []
-        for facilitator in self.facilitators:
-            print(f"\n📊 Analyzing {facilitator}...")
-            analysis = self.analyze_facilitator_data(facilitator)
+        for group in self.groups:
+            print(f"\n📊 Analyzing {group}...")
+            analysis = self.analyze_group_data(group)
             if analysis:
-                filepath = self.generate_facilitator_pdf(analysis)
+                filepath = self.generate_group_pdf(analysis)
                 generated_files.append(filepath)
         
-        print(f"\n✅ Successfully generated {len(generated_files)} PDF facilitator reports!")
+        print(f"\n✅ Successfully generated {len(generated_files)} PDF reports!")
         print(f"📁 Reports saved in: {self.output_dir}/")
         
         return generated_files
@@ -704,24 +1073,56 @@ class SurveyAnalysisPDFSystem:
         
         # Overview as bullet points
         story.append(Paragraph(f"<b>Total Responses:</b> {len(self.df)}", self.styles['BulletPoint']))
-        story.append(Paragraph(f"<b>Unique Facilitators:</b> {len(self.facilitators)}", self.styles['BulletPoint']))
-        story.append(Paragraph(f"<b>Courses Covered:</b> {len(self.df['CourseTitle'].dropna().unique())}", self.styles['BulletPoint']))
-        story.append(Paragraph(f"<b>Course Numbers:</b> {', '.join(sorted(self.df['CourseNumber'].dropna().unique().astype(str)))}", self.styles['BulletPoint']))
-        story.append(Paragraph(f"<b>Total Sections:</b> {len(self.df['SectionNumber'].dropna().unique())}", self.styles['BulletPoint']))
+        story.append(Paragraph(f"<b>Separation Method:</b> {self.separation_method.replace('_', ' ').title()}", self.styles['BulletPoint']))
+        story.append(Paragraph(f"<b>Unique Groups:</b> {len(self.groups)}", self.styles['BulletPoint']))
+        
+        # Add relevant metadata based on separation method
+        if self.separation_method == 'facilitator':
+            if 'CourseTitle' in self.df.columns:
+                story.append(Paragraph(f"<b>Courses Covered:</b> {len(self.df['CourseTitle'].dropna().unique())}", self.styles['BulletPoint']))
+            if 'CourseNumber' in self.df.columns:
+                story.append(Paragraph(f"<b>Course Numbers:</b> {', '.join(sorted(self.df['CourseNumber'].dropna().unique().astype(str)))}", self.styles['BulletPoint']))
+            if 'SectionNumber' in self.df.columns:
+                story.append(Paragraph(f"<b>Total Sections:</b> {len(self.df['SectionNumber'].dropna().unique())}", self.styles['BulletPoint']))
+        elif self.separation_method == 'course_title':
+            if 'Instructor' in self.df.columns:
+                story.append(Paragraph(f"<b>Unique Instructors:</b> {len(self.df['Instructor'].dropna().unique())}", self.styles['BulletPoint']))
+            if 'CourseCode' in self.df.columns:
+                story.append(Paragraph(f"<b>Course Codes:</b> {', '.join(sorted(self.df['CourseCode'].dropna().unique().astype(str)))}", self.styles['BulletPoint']))
+        elif self.separation_method == 'course_code':
+            if 'CourseTitle' in self.df.columns:
+                story.append(Paragraph(f"<b>Course Titles:</b> {len(self.df['CourseTitle'].dropna().unique())}", self.styles['BulletPoint']))
+            if 'Instructor' in self.df.columns:
+                story.append(Paragraph(f"<b>Unique Instructors:</b> {len(self.df['Instructor'].dropna().unique())}", self.styles['BulletPoint']))
         
         story.append(Spacer(1, 20))
         
-        # Facilitator Summary
-        story.append(Paragraph("Facilitator Summary", self.styles['CustomHeading']))
+        # Group Summary
+        group_name = self.separation_method.replace('_', ' ').title()
+        story.append(Paragraph(f"{group_name} Summary", self.styles['CustomHeading']))
         
-        facilitator_data = [['Facilitator', 'Responses', 'Courses']]
-        for facilitator in self.facilitators:
-            count = len(self.df[self.df['Q1'] == facilitator])
-            courses = self.df[self.df['Q1'] == facilitator]['CourseTitle'].dropna().unique()
-            facilitator_data.append([facilitator, str(count), ', '.join(courses)])
+        group_data = [[group_name, 'Responses', 'Additional Info']]
+        for group in self.groups:
+            if self.separation_method == 'facilitator':
+                count = len(self.df[self.df['Facilitator'] == group])
+                courses = self.df[self.df['Facilitator'] == group]['CourseTitle'].dropna().unique() if 'CourseTitle' in self.df.columns else []
+                additional_info = ', '.join(courses) if len(courses) > 0 else 'N/A'
+            elif self.separation_method == 'course_title':
+                count = len(self.df[self.df['CourseTitle'] == group])
+                instructors = self.df[self.df['CourseTitle'] == group]['Instructor'].dropna().unique() if 'Instructor' in self.df.columns else []
+                additional_info = ', '.join(instructors) if len(instructors) > 0 else 'N/A'
+            elif self.separation_method == 'course_code':
+                count = len(self.df[self.df['CourseCode'] == group])
+                titles = self.df[self.df['CourseCode'] == group]['CourseTitle'].dropna().unique() if 'CourseTitle' in self.df.columns else []
+                additional_info = ', '.join(titles) if len(titles) > 0 else 'N/A'
+            else:
+                count = 0
+                additional_info = 'N/A'
+            
+            group_data.append([group, str(count), additional_info])
         
-        facilitator_table = Table(facilitator_data, colWidths=[2.5*inch, 1*inch, 2*inch])
-        facilitator_table.setStyle(TableStyle([
+        group_table = Table(group_data, colWidths=[2.5*inch, 1*inch, 2*inch])
+        group_table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.lightgrey),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.black),
             ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
@@ -732,16 +1133,16 @@ class SurveyAnalysisPDFSystem:
             ('GRID', (0, 0), (-1, -1), 0.5, colors.black)
         ]))
         
-        story.append(facilitator_table)
+        story.append(group_table)
         story.append(Spacer(1, 20))
         
         # Generated Reports
         story.append(Paragraph("Generated Reports", self.styles['CustomHeading']))
-        story.append(Paragraph("Individual PDF reports have been generated for each facilitator:", self.styles['CustomBody']))
+        story.append(Paragraph(f"Individual PDF reports have been generated for each {self.separation_method.replace('_', ' ')}:", self.styles['CustomBody']))
         
-        for facilitator in self.facilitators:
-            filename = f"{facilitator.replace(' ', '_').replace(',', '')}_Analysis.pdf"
-            story.append(Paragraph(f"• {facilitator} Analysis ({filename})", self.styles['CustomBody']))
+        for group in self.groups:
+            filename = f"{group.replace(' ', '_').replace(',', '').replace(':', '').replace('/', '_')}_Analysis.pdf"
+            story.append(Paragraph(f"• {group} Analysis ({filename})", self.styles['CustomBody']))
         
         # Build PDF
         doc.build(story)

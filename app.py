@@ -48,12 +48,15 @@ def upload_file():
             file_path = os.path.join(session_folder, filename)
             file.save(file_path)
             
+            # Get separation method from form
+            separation_method = request.form.get('separation_method', 'facilitator')
+            
             # Run analysis
-            analyzer = SurveyAnalysisPDFSystem(file_path)
+            analyzer = SurveyAnalysisPDFSystem(file_path, separation_method)
             analyzer.generate_all_pdf_reports()
             
             # Move generated PDFs to session folder
-            source_folder = 'facilitator_pdf_reports'
+            source_folder = 'analysis_pdf_reports'
             if os.path.exists(source_folder):
                 for pdf_file in os.listdir(source_folder):
                     if pdf_file.endswith('.pdf'):
