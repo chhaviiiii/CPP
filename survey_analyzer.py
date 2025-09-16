@@ -145,11 +145,8 @@ class SurveyAnalysisPDFSystem:
         # Read the CSV file
         self.df = pd.read_csv(self.csv_file_path)
         
-        # Remove the first few rows that contain metadata
-        self.df = self.df.iloc[2:].reset_index(drop=True)
-        
-        # Clean column names - remove the ImportId metadata
-        self.df.columns = [col.split('"')[0] if '"' in col else col for col in self.df.columns]
+        # Auto-detect and clean CSV format
+        self.detect_and_clean_csv_format()
         
         # Handle different CSV structures
         self.standardize_columns()
@@ -157,41 +154,245 @@ class SurveyAnalysisPDFSystem:
         print(f"✅ Loaded {len(self.df)} survey responses")
         return self.df
     
+    def detect_and_clean_csv_format(self):
+        """Auto-detect CSV format and clean metadata rows"""
+        print("🔍 Auto-detecting CSV format...")
+        
+        # Clean column names first
+        self.df.columns = [col.split('"')[0] if '"' in col else col for col in self.df.columns]
+        
+        # Find the first row that looks like actual data
+        data_start_row = self.find_data_start_row()
+        
+        if data_start_row > 0:
+            print(f"📋 Detected metadata rows: {data_start_row}, removing...")
+            self.df = self.df.iloc[data_start_row:].reset_index(drop=True)
+        else:
+            print("📋 No metadata rows detected, using all data")
+        
+        # Clean column names again after row removal
+        self.df.columns = [col.split('"')[0] if '"' in col else col for col in self.df.columns]
+    
+    def find_data_start_row(self):
+        """Find the first row that contains actual survey data"""
+        for i in range(min(25, len(self.df))):  # Check first 25 rows max
+            row = self.df.iloc[i]
+            
+            # Check if this row looks like data (has responses, not metadata)
+            if self.is_data_row(row):
+                return i
+        
+        return 0  # If no data row found, assume data starts from beginning
+    
+    def is_data_row(self, row):
+        """Check if a row contains actual survey data"""
+        # Look for common data indicators
+        data_indicators = [
+            # Date patterns (survey completion dates)
+            any(str(cell).count('-') == 2 and len(str(cell)) >= 8 for cell in row if pd.notna(cell)),
+            # Response patterns (Strongly Agree, Agree, etc.)
+            any(str(cell).lower() in ['strongly agree', 'agree', 'neutral', 'disagree', 'strongly disagree'] for cell in row if pd.notna(cell)),
+            # Numeric responses
+            any(str(cell).isdigit() and int(cell) > 0 and int(cell) < 100 for cell in row if pd.notna(cell)),
+            # Email patterns
+            any('@' in str(cell) for cell in row if pd.notna(cell)),
+            # Course codes (like 0161-004)
+            any(str(cell).count('-') == 1 and len(str(cell)) >= 6 and str(cell)[:4].isdigit() for cell in row if pd.notna(cell))
+        ]
+        
+        # If we find at least 2 data indicators, this is likely a data row
+        return sum(data_indicators) >= 2
+    
     def standardize_columns(self):
         """Standardize column names for different CSV formats"""
-        # Map common column variations
-        column_mapping = {
-            'Course Title': 'CourseTitle',
-            'Full Course Code': 'CourseCode', 
-            'Instructor': 'Instructor',
-            'Course Number': 'CourseNumber',
-            'Section Number': 'SectionNumber',
-            'Course Section Number': 'CourseSectionNumber'
+        print("🔧 Standardizing column names...")
+        
+        # Find and map essential columns
+        self.map_essential_columns()
+        
+        # Map survey question columns
+        self.map_survey_questions()
+        
+        # Validate required columns for separation method
+        self.validate_separation_columns()
+    
+    def map_essential_columns(self):
+        """Map essential columns (Course Title, Instructor, Course Code)"""
+        # Define possible column name variations
+        essential_mappings = {
+            'CourseTitle': [
+                'Course Title', 'CourseTitle', 'course_title', 'course title',
+                'Course Name', 'CourseName', 'course_name', 'course name',
+                'Title', 'title', 'Subject', 'subject'
+            ],
+            'Instructor': [
+                'Instructor', 'instructor', 'Facilitator', 'facilitator',
+                'Teacher', 'teacher', 'Professor', 'professor',
+                'Course Instructor', 'course_instructor', 'course instructor',
+                'Q1', 'q1'  # Sometimes facilitator is in Q1
+            ],
+            'CourseCode': [
+                'Full Course Code', 'CourseCode', 'course_code', 'course code',
+                'Course Code', 'course_code', 'Code', 'code',
+                'Course Number', 'course_number', 'course number',
+                'Short Course Code', 'short_course_code', 'short course code'
+            ]
         }
         
-        # Apply column mapping
-        for old_name, new_name in column_mapping.items():
-            if old_name in self.df.columns and new_name not in self.df.columns:
-                self.df[new_name] = self.df[old_name]
+        # Find and map columns
+        for standard_name, possible_names in essential_mappings.items():
+            if standard_name not in self.df.columns:
+                for possible_name in possible_names:
+                    if possible_name in self.df.columns:
+                        self.df[standard_name] = self.df[possible_name]
+                        print(f"✅ Mapped '{possible_name}' → '{standard_name}'")
+                        break
         
-        # For facilitator-based analysis, use Q1 or Instructor column
+        # Special handling for Q1 as instructor when Instructor column is empty or doesn't exist
+        if 'Q1' in self.df.columns:
+            # Check if Q1 contains instructor names (not survey responses)
+            sample_q1 = self.df['Q1'].dropna().head(5)
+            if len(sample_q1) > 0:
+                # If Q1 contains names (not Likert scale responses), use it as instructor
+                q1_sample = str(sample_q1.iloc[0]).lower()
+                if not any(scale in q1_sample for scale in ['strongly agree', 'agree', 'neutral', 'disagree', 'strongly disagree']):
+                    # Check if Instructor column is empty or doesn't have good data
+                    instructor_data = self.df['Instructor'].dropna() if 'Instructor' in self.df.columns else []
+                    if len(instructor_data) == 0:
+                        self.df['Instructor'] = self.df['Q1']
+                        print(f"✅ Mapped 'Q1' → 'Instructor' (contains instructor names)")
+    
+    def map_survey_questions(self):
+        """Map survey question columns to standard format"""
+        print("📝 Mapping survey questions...")
+        
+        # Get all columns that look like questions
+        question_columns = [col for col in self.df.columns if self.is_question_column(col)]
+        
+        # Map questions based on content analysis
+        for col in question_columns:
+            mapped_name = self.analyze_and_map_question(col)
+            if mapped_name and mapped_name not in self.df.columns:
+                self.df[mapped_name] = self.df[col]
+                print(f"✅ Mapped question '{col}' → '{mapped_name}'")
+    
+    def is_question_column(self, col_name):
+        """Check if a column looks like a survey question"""
+        col_lower = col_name.lower()
+        
+        # Skip essential columns
+        if col_lower in ['course title', 'instructor', 'facilitator', 'course code', 'course number']:
+            return False
+        
+        # Look for question patterns
+        question_patterns = [
+            col_lower.startswith('q'),  # Q1, Q2_1, etc.
+            'question' in col_lower,
+            'response' in col_lower,
+            'rating' in col_lower,
+            'evaluation' in col_lower,
+            'feedback' in col_lower,
+            'comment' in col_lower
+        ]
+        
+        return any(question_patterns)
+    
+    def analyze_and_map_question(self, col_name):
+        """Analyze question content and map to standard question code"""
+        col_lower = col_name.lower()
+        
+        # Sample some responses to understand the question type
+        sample_responses = self.df[col_name].dropna().head(10).astype(str).str.lower()
+        
+        # Map based on content analysis
+        if any('instructor' in col_lower or 'facilitator' in col_lower for _ in [1]):
+            if any('clear' in col_lower or 'expect' in col_lower for _ in [1]):
+                return 'Q2_1'
+            elif any('communicat' in col_lower or 'effect' in col_lower for _ in [1]):
+                return 'Q2_2'
+            elif any('interest' in col_lower or 'inspire' in col_lower for _ in [1]):
+                return 'Q2_3'
+            elif any('feedback' in col_lower or 'progress' in col_lower for _ in [1]):
+                return 'Q2_4'
+            elif any('support' in col_lower or 'concern' in col_lower for _ in [1]):
+                return 'Q2_5'
+            elif any('journey' in col_lower or 'support' in col_lower for _ in [1]):
+                return 'Q2_6'
+            elif any('overall' in col_lower or 'effective' in col_lower for _ in [1]):
+                return 'Q2_7'
+            elif any('comment' in col_lower or 'feedback' in col_lower for _ in [1]):
+                return 'Q3'
+        
+        elif any('course' in col_lower for _ in [1]):
+            if any('description' in col_lower or 'reflect' in col_lower for _ in [1]):
+                return 'Q4_1'
+            elif any('organiz' in col_lower or 'present' in col_lower for _ in [1]):
+                return 'Q4_3'
+            elif any('material' in col_lower or 'knowledge' in col_lower for _ in [1]):
+                return 'Q4_4'
+            elif any('assign' in col_lower or 'facilitat' in col_lower for _ in [1]):
+                return 'Q4_5'
+            elif any('satisf' in col_lower or 'experience' in col_lower for _ in [1]):
+                return 'Q4_6'
+            elif any('recommend' in col_lower for _ in [1]):
+                return 'Q4_7'
+            elif any('comment' in col_lower or 'feedback' in col_lower for _ in [1]):
+                return 'Q5'
+        
+        elif any('useful' in col_lower or 'helpful' in col_lower for _ in [1]):
+            if any('video' in col_lower or 'lecture' in col_lower for _ in [1]):
+                return 'Q6_1'
+            elif any('slide' in col_lower or 'transcript' in col_lower for _ in [1]):
+                return 'Q6_2'
+            elif any('interactive' in col_lower or 'coding' in col_lower for _ in [1]):
+                return 'Q6_4'
+            elif any('assign' in col_lower for _ in [1]):
+                return 'Q6_5'
+        
+        elif any('hour' in col_lower or 'time' in col_lower for _ in [1]):
+            return 'Q7_1'
+        
+        elif any('office' in col_lower or 'attend' in col_lower for _ in [1]):
+            return 'Q8_1'
+        
+        elif any('difficult' in col_lower or 'level' in col_lower for _ in [1]):
+            return 'Q11'
+        
+        elif any('employment' in col_lower or 'work' in col_lower for _ in [1]):
+            return 'Q17'
+        
+        elif any('education' in col_lower or 'degree' in col_lower for _ in [1]):
+            return 'Q21'
+        
+        # If we can't map it, return None
+        return None
+    
+    def validate_separation_columns(self):
+        """Validate that required columns exist for the separation method"""
         if self.separation_method == 'facilitator':
-            if 'Q1' in self.df.columns:
-                self.df['Facilitator'] = self.df['Q1']
-            elif 'Instructor' in self.df.columns:
+            if 'Instructor' not in self.df.columns and 'Facilitator' not in self.df.columns:
+                raise ValueError("No facilitator/instructor column found. Please ensure your CSV has a column for Course Facilitator/Instructor.")
+            if 'Instructor' in self.df.columns:
                 self.df['Facilitator'] = self.df['Instructor']
-            else:
-                raise ValueError("No facilitator column found (Q1 or Instructor)")
         
-        # For course title analysis
         elif self.separation_method == 'course_title':
             if 'CourseTitle' not in self.df.columns:
-                raise ValueError("No Course Title column found")
+                raise ValueError("No course title column found. Please ensure your CSV has a 'Course Title' column.")
         
-        # For course code analysis  
         elif self.separation_method == 'course_code':
             if 'CourseCode' not in self.df.columns:
-                raise ValueError("No Full Course Code column found")
+                raise ValueError("No course code column found. Please ensure your CSV has a 'Full Course Code' column.")
+    
+    def get_group_column(self):
+        """Get the column name used for grouping based on separation method"""
+        if self.separation_method == 'facilitator':
+            return 'Facilitator'
+        elif self.separation_method == 'course_title':
+            return 'CourseTitle'
+        elif self.separation_method == 'course_code':
+            return 'CourseCode'
+        else:
+            return None
     
     def identify_groups(self):
         """Identify unique groups based on separation method"""
@@ -448,6 +649,65 @@ class SurveyAnalysisPDFSystem:
                 ('GRID', (0, 0), (-1, -1), 0.5, colors.black),
                 ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')
             ]))
+        
+        return table
+    
+    def create_likert_horizontal_table(self, analysis, question_group, group_name):
+        """Create horizontal table with Likert scales as columns and statements as rows"""
+        questions = []
+        if question_group == 'facilitator':
+            questions = ['Q2_1', 'Q2_2', 'Q2_3', 'Q2_4', 'Q2_5', 'Q2_6', 'Q2_7']
+        elif question_group == 'course':
+            questions = ['Q4_1', 'Q4_2', 'Q4_3', 'Q4_4', 'Q4_5', 'Q4_6', 'Q4_7']
+        elif question_group == 'component':
+            questions = ['Q6_1', 'Q6_2', 'Q6_3', 'Q6_4', 'Q6_5']
+        
+        # Likert scale options
+        likert_options = ['Strongly Disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly Agree']
+        
+        # Create table header
+        table_data = [['Statement'] + likert_options + ['Total']]
+        
+        # Add each question as a row
+        for q_code in questions:
+            if q_code in analysis['responses']:
+                data = analysis['responses'][q_code]
+                if data['type'] == 'categorical':
+                    # Get the question text (shortened)
+                    question_text = data['question']
+                    if len(question_text) > 60:
+                        question_text = question_text[:57] + "..."
+                    
+                    # Create row data
+                    row = [question_text]
+                    total_responses = data['count']
+                    
+                    # Add counts for each Likert option
+                    for option in likert_options:
+                        count = data['distribution'].get(option, 0)
+                        percentage = (count / total_responses) * 100 if total_responses > 0 else 0
+                        row.append(f"{count} ({percentage:.1f}%)")
+                    
+                    # Add total
+                    row.append(str(total_responses))
+                    table_data.append(row)
+        
+        # Create table with appropriate column widths
+        col_widths = [2.5*inch] + [0.8*inch] * len(likert_options) + [0.6*inch]
+        table = Table(table_data, colWidths=col_widths)
+        table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.lightgrey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.black),
+            ('ALIGN', (0, 0), (0, -1), 'LEFT'),  # Statement column left-aligned
+            ('ALIGN', (1, 0), (-1, -1), 'CENTER'),  # Data columns center-aligned
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 7),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 8),
+            ('BACKGROUND', (0, 1), (-1, -1), colors.white),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.black),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.lightgrey])
+        ]))
         
         return table
     
@@ -759,56 +1019,29 @@ class SurveyAnalysisPDFSystem:
         
         story.append(Spacer(1, 20))
         
-        # Key Performance Indicators
-        story.append(Paragraph("Key Performance Indicators", self.styles['CustomHeading']))
-        kpi_data = self.generate_kpi_section(analysis)
-        story.append(kpi_data)
-        story.append(Spacer(1, 20))
-        
-        # Facilitator Performance Analysis
+        # Facilitator Performance Analysis - Horizontal Likert Table
         story.append(Paragraph("Facilitator Performance Analysis", self.styles['CustomHeading']))
-        story.append(Paragraph("Students' assessment of instructor effectiveness and teaching quality", self.styles['CustomBody']))
-        story.append(Spacer(1, 8))
-        
-        facilitator_questions = ['Q2_1', 'Q2_2', 'Q2_3', 'Q2_4', 'Q2_5', 'Q2_6', 'Q2_7']
-        facilitator_analysis = self.analyze_question_group(analysis, facilitator_questions, 'facilitator')
-        story.append(facilitator_analysis)
+        facilitator_table = self.create_likert_horizontal_table(analysis, 'facilitator', 'Facilitator Performance')
+        story.append(facilitator_table)
         story.append(Spacer(1, 20))
         
-        # Additional comments
-        if 'Q3' in analysis['responses']:
-            story.append(Paragraph("Additional Comments About Facilitator", self.styles['CustomSubHeading']))
-            comments = analysis['responses']['Q3']['responses']
-            for i, comment in enumerate(comments[:3], 1):
-                if comment.strip():
-                    # Format longer comments as bullet points
-                    if len(comment) > 100:
-                        # Split long comments into bullet points
-                        sentences = comment.split('. ')
-                        for j, sentence in enumerate(sentences[:3], 1):
-                            if sentence.strip():
-                                bullet_text = f"{sentence.strip()}{'.' if not sentence.endswith('.') else ''}"
-                                story.append(Paragraph(bullet_text, self.styles['BulletPoint']))
-                    else:
-                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
-            story.append(Spacer(1, 12))
-        
-        # Course Evaluation Analysis
+        # Course Evaluation Analysis - Horizontal Likert Table
         story.append(Paragraph("Course Evaluation Analysis", self.styles['CustomHeading']))
-        story.append(Paragraph("Students' assessment of course content, structure, and learning outcomes", self.styles['CustomBody']))
-        story.append(Spacer(1, 8))
-        
-        course_questions = ['Q4_1', 'Q4_2', 'Q4_3', 'Q4_4', 'Q4_5', 'Q4_6', 'Q4_7']
-        course_analysis = self.analyze_question_group(analysis, course_questions, 'course')
-        story.append(course_analysis)
+        course_table = self.create_likert_horizontal_table(analysis, 'course', 'Course Evaluation')
+        story.append(course_table)
         story.append(Spacer(1, 20))
         
+        # Course Components Analysis - Horizontal Likert Table
+        story.append(Paragraph("Course Components Analysis", self.styles['CustomHeading']))
+        component_table = self.create_likert_horizontal_table(analysis, 'component', 'Course Components')
+        story.append(component_table)
+        story.append(Spacer(1, 20))
         
-        # Additional course comments
+        # Comments About Course
         if 'Q5' in analysis['responses']:
-            story.append(Paragraph("Additional Comments About Course", self.styles['CustomSubHeading']))
+            story.append(Paragraph("Comments About Course", self.styles['CustomHeading']))
             comments = analysis['responses']['Q5']['responses']
-            for i, comment in enumerate(comments[:3], 1):
+            for i, comment in enumerate(comments[:5], 1):
                 if comment.strip():
                     # Format longer comments as bullet points
                     if len(comment) > 100:
@@ -820,32 +1053,13 @@ class SurveyAnalysisPDFSystem:
                                 story.append(Paragraph(bullet_text, self.styles['BulletPoint']))
                     else:
                         story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
-            story.append(Spacer(1, 12))
+            story.append(Spacer(1, 20))
         
-        # Course Components & Engagement Analysis
-        story.append(Paragraph("Course Components & Engagement Analysis", self.styles['CustomHeading']))
-        story.append(Paragraph("Students' assessment of course materials, activities, and learning resources", self.styles['CustomBody']))
-        story.append(Spacer(1, 8))
-        
-        component_questions = ['Q6_1', 'Q6_2', 'Q6_3', 'Q6_4', 'Q6_5']
-        component_analysis = self.analyze_question_group(analysis, component_questions, 'component')
-        story.append(component_analysis)
-        story.append(Spacer(1, 20))
-        
-        # Numeric questions
-        for q_code in ['Q7_1', 'Q8_1']:
-            if q_code in analysis['responses']:
-                data = analysis['responses'][q_code]
-                story.append(Paragraph(data['question'], self.styles['CustomSubHeading']))
-                table = self.create_vertical_table_from_data(data, 'numeric')
-                story.append(table)
-                story.append(Spacer(1, 12))
-        
-        # Application of learned skills
-        if 'Q15' in analysis['responses']:
-            story.append(Paragraph("Application of Learned Skills", self.styles['CustomSubHeading']))
-            comments = analysis['responses']['Q15']['responses']
-            for i, comment in enumerate(comments[:3], 1):
+        # Comments About Facilitator
+        if 'Q3' in analysis['responses']:
+            story.append(Paragraph("Comments About Facilitator", self.styles['CustomHeading']))
+            comments = analysis['responses']['Q3']['responses']
+            for i, comment in enumerate(comments[:5], 1):
                 if comment.strip():
                     # Format longer comments as bullet points
                     if len(comment) > 100:
@@ -857,127 +1071,46 @@ class SurveyAnalysisPDFSystem:
                                 story.append(Paragraph(bullet_text, self.styles['BulletPoint']))
                     else:
                         story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
-            story.append(Spacer(1, 12))
+            story.append(Spacer(1, 20))
         
-        # Testimonial Information
-        if 'Q24' in analysis['responses']:
-            story.append(Paragraph("Testimonial Information", self.styles['CustomSubHeading']))
-            testimonial_data = analysis['responses']['Q24']
-            if testimonial_data['type'] == 'categorical':
-                # Filter out the question text and import ID entries
-                clean_distribution = {k: v for k, v in testimonial_data['distribution'].items() 
-                                    if k not in ['Would you be open to providing a testimonial about your experience that we could share with future students?', 
-                                                '{"ImportId":"QID35"}']}
-                
-                yes_count = clean_distribution.get('Yes', 0)
-                no_count = clean_distribution.get('No', 0)
-                total_responses = yes_count + no_count
-                
-                if total_responses > 0:
-                    story.append(Paragraph(f"<b>Students willing to provide testimonials:</b> {yes_count} out of {total_responses}", self.styles['BulletPoint']))
-                    story.append(Paragraph(f"<b>Testimonial response rate:</b> {(yes_count/total_responses)*100:.1f}%", self.styles['BulletPoint']))
-                    
-                    if yes_count > 0:
-                        story.append(Paragraph("<b>Note:</b> Email addresses for testimonial volunteers are not available in this dataset", self.styles['BulletPoint']))
-                else:
-                    story.append(Paragraph("<b>No testimonial responses available</b>", self.styles['BulletPoint']))
-                
-                story.append(Spacer(1, 12))
-        
-        # Demographics
+        # Student Demographics Analysis
         story.append(Paragraph("Student Demographics Analysis", self.styles['CustomHeading']))
-        demo_questions = ['Q17', 'Q19', 'Q20', 'Q21', 'Q22']
         
-        for q_code in demo_questions:
-            if q_code in analysis['responses']:
-                data = analysis['responses'][q_code]
-                story.append(Paragraph(data['question'], self.styles['CustomSubHeading']))
-                
-                if data['type'] == 'categorical':
-                    table = self.create_vertical_table_from_data(data, 'categorical')
-                    story.append(table)
-                    story.append(Spacer(1, 12))
+        # Employment status
+        if 'Q17' in analysis['responses']:
+            story.append(Paragraph("Employment Status", self.styles['CustomSubHeading']))
+            employment_table = self.create_vertical_table_from_data(analysis['responses']['Q17'], 'categorical')
+            story.append(employment_table)
+            story.append(Spacer(1, 12))
         
-        # Key Performance Indicators
-        story.append(Paragraph("Key Performance Indicators", self.styles['CustomHeading']))
-        
-        # Calculate KPIs
-        facilitator_ratings = []
-        for q_code in facilitator_questions:
-            if q_code in analysis['responses']:
-                data = analysis['responses'][q_code]
-                positive_responses = ['Strongly Agree', 'Agree']
-                positive_count = sum(data['distribution'].get(resp, 0) for resp in positive_responses)
-                positive_percentage = (positive_count / data['count']) * 100
-                facilitator_ratings.append(positive_percentage)
-        
-        avg_facilitator_rating = np.mean(facilitator_ratings) if facilitator_ratings else 0
-        
-        # Recommendation rate
-        recommendation_rate = 0
-        if 'Q4_7' in analysis['responses']:
-            data = analysis['responses']['Q4_7']
-            positive_responses = ['Strongly Agree', 'Agree']
-            positive_count = sum(data['distribution'].get(resp, 0) for resp in positive_responses)
-            recommendation_rate = (positive_count / data['count']) * 100
+        # Education level
+        if 'Q21' in analysis['responses']:
+            story.append(Paragraph("Education Level", self.styles['CustomSubHeading']))
+            education_table = self.create_vertical_table_from_data(analysis['responses']['Q21'], 'categorical')
+            story.append(education_table)
+            story.append(Spacer(1, 12))
         
         # Study time
-        avg_study_time = 0
         if 'Q7_1' in analysis['responses']:
-            avg_study_time = analysis['responses']['Q7_1']['mean']
+            story.append(Paragraph("Study Time", self.styles['CustomSubHeading']))
+            study_table = self.create_vertical_table_from_data(analysis['responses']['Q7_1'], 'numeric')
+            story.append(study_table)
+            story.append(Spacer(1, 12))
         
-        kpi_data = [
-            ['Metric', 'Value'],
-            ['Average Facilitator Rating', f"{avg_facilitator_rating:.1f}%"],
-            ['Course Recommendation Rate', f"{recommendation_rate:.1f}%"],
-            ['Average Study Time (hours/week)', f"{avg_study_time:.1f}"],
-            ['Total Responses', str(analysis['total_responses'])]
-        ]
+        # Course difficulty
+        if 'Q11' in analysis['responses']:
+            story.append(Paragraph("Course Difficulty", self.styles['CustomSubHeading']))
+            difficulty_table = self.create_vertical_table_from_data(analysis['responses']['Q11'], 'categorical')
+            story.append(difficulty_table)
+            story.append(Spacer(1, 12))
         
-        kpi_table = Table(kpi_data, colWidths=[2.5*inch, 2*inch])
-        kpi_table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.lightgrey),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.black),
-            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 8),
-            ('BOTTOMPADDING', (0, 0), (-1, 0), 8),
-            ('BACKGROUND', (0, 1), (-1, -1), colors.white),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.black)
-        ]))
+        # Workload
+        if 'Q9' in analysis['responses']:
+            story.append(Paragraph("Course Workload", self.styles['CustomSubHeading']))
+            workload_table = self.create_vertical_table_from_data(analysis['responses']['Q9'], 'categorical')
+            story.append(workload_table)
+            story.append(Spacer(1, 20))
         
-        story.append(kpi_table)
-        story.append(Spacer(1, 20))
-        
-        # Recommendations
-        story.append(Paragraph("Recommendations", self.styles['CustomHeading']))
-        
-        if avg_facilitator_rating >= 80:
-            recommendations = [
-                "• Maintain the high standard of facilitator performance",
-                "• Continue delivering quality education",
-                "• Keep the clear explanation of course requirements",
-                "• Maintain the supportive learning environment"
-            ]
-        else:
-            recommendations = [
-                "• Address significant concerns raised by students",
-                "• Review and improve instructional approaches",
-                "• Enhance support systems and resources",
-                "• Improve clarity and responsiveness"
-            ]
-        
-        for rec in recommendations:
-            story.append(Paragraph(rec, self.styles['CustomBody']))
-        
-        story.append(Spacer(1, 20))
-        
-        # Recommendations Section
-        story.append(Paragraph("Recommendations", self.styles['CustomHeading']))
-        recommendations = self.generate_recommendations(analysis)
-        for rec in recommendations:
-            story.append(Paragraph(rec, self.styles['BulletPoint']))
-        story.append(Spacer(1, 20))
         
         # Build PDF
         doc.build(story)
