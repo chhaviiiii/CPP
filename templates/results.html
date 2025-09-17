@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Analysis Results - Survey Analysis System{% endblock %}
+{% block title %}Analysis Results - CourseInsights{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -53,11 +53,17 @@
                                                 <i class="fas fa-file-pdf"></i>
                                             </div>
                                             <div class="flex-grow-1">
-                                                <h6 class="mb-1">{{ pdf_file.replace('_Analysis.pdf', '').replace('_', ' ') }}</h6>
+                                                <h6 class="mb-1">
+                                                    {% if 'Overall_Summary' in pdf_file %}
+                                                        Overall Summary Report
+                                                    {% else %}
+                                                        {{ pdf_file.replace('_Analysis.pdf', '').replace('_', ' ').replace('Course', ' Course ').replace('Sec', ' Sec ').replace('Code', ' Code ').replace('Start', ' Start ').replace('End', ' End ') }}
+                                                    {% endif %}
+                                                </h6>
                                                 {% if 'Overall_Summary' in pdf_file %}
                                                     <span class="badge bg-primary">Summary Report</span>
                                                 {% else %}
-                                                    <span class="badge bg-secondary">Individual Report</span>
+                                                    <span class="badge bg-success">Course Report</span>
                                                 {% endif %}
                                             </div>
                                         </div>

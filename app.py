@@ -48,8 +48,8 @@ def upload_file():
             file_path = os.path.join(session_folder, filename)
             file.save(file_path)
             
-            # Get separation method from form
-            separation_method = request.form.get('separation_method', 'facilitator')
+            # Use facilitator separation method (automatically creates separate PDFs for each course)
+            separation_method = 'facilitator'
             
             # Run analysis
             analyzer = SurveyAnalysisPDFSystem(file_path, separation_method)

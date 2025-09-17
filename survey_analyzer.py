@@ -236,6 +236,21 @@ class SurveyAnalysisPDFSystem:
                 'Course Code', 'course_code', 'Code', 'code',
                 'Course Number', 'course_number', 'course number',
                 'Short Course Code', 'short_course_code', 'short course code'
+            ],
+            'StartDate': [
+                'StartDate', 'start_date', 'start date', 'Start Date',
+                'Course Start', 'course_start', 'course start',
+                'Semester Start', 'semester_start', 'semester start'
+            ],
+            'EndDate': [
+                'EndDate', 'end_date', 'end date', 'End Date',
+                'Course End', 'course_end', 'course end',
+                'Semester End', 'semester_end', 'semester end'
+            ],
+            'RecordedDate': [
+                'RecordedDate', 'recorded_date', 'recorded date', 'Recorded Date',
+                'Response Date', 'response_date', 'response date',
+                'Submission Date', 'submission_date', 'submission date'
             ]
         }
         
@@ -457,12 +472,18 @@ class SurveyAnalysisPDFSystem:
             analysis['courses'] = group_data['CourseTitle'].dropna().unique().tolist() if 'CourseTitle' in group_data.columns else []
             analysis['course_numbers'] = group_data['CourseNumber'].dropna().unique().tolist() if 'CourseNumber' in group_data.columns else []
             analysis['section_numbers'] = group_data['SectionNumber'].dropna().unique().tolist() if 'SectionNumber' in group_data.columns else []
+            analysis['course_codes'] = group_data['CourseCode'].dropna().unique().tolist() if 'CourseCode' in group_data.columns else []
         elif self.separation_method == 'course_title':
             analysis['instructors'] = group_data['Instructor'].dropna().unique().tolist() if 'Instructor' in group_data.columns else []
             analysis['course_codes'] = group_data['CourseCode'].dropna().unique().tolist() if 'CourseCode' in group_data.columns else []
         elif self.separation_method == 'course_code':
             analysis['course_titles'] = group_data['CourseTitle'].dropna().unique().tolist() if 'CourseTitle' in group_data.columns else []
             analysis['instructors'] = group_data['Instructor'].dropna().unique().tolist() if 'Instructor' in group_data.columns else []
+        
+        # Add date information for all separation methods
+        analysis['start_dates'] = group_data['StartDate'].dropna().unique().tolist() if 'StartDate' in group_data.columns else []
+        analysis['end_dates'] = group_data['EndDate'].dropna().unique().tolist() if 'EndDate' in group_data.columns else []
+        analysis['recorded_dates'] = group_data['RecordedDate'].dropna().unique().tolist() if 'RecordedDate' in group_data.columns else []
         
         # Analyze each question
         for q_code, q_desc in self.questions.items():
@@ -505,6 +526,103 @@ class SurveyAnalysisPDFSystem:
                             }
         
         return analysis
+    
+    def analyze_course_specific_data(self, facilitator_name, course_title):
+        """Analyze data for a specific facilitator and course combination"""
+        # Filter data for this specific facilitator and course
+        if self.separation_method == 'facilitator':
+            group_data = self.df[(self.df['Instructor'] == facilitator_name) & 
+                               (self.df['CourseTitle'] == course_title)].copy()
+        else:
+            return None
+        
+        if len(group_data) == 0:
+            return None
+        
+        analysis = {
+            'group_name': facilitator_name,
+            'separation_method': self.separation_method,
+            'total_responses': len(group_data),
+            'responses': {},
+            'courses': [course_title],  # Single course
+            'course_numbers': group_data['CourseNumber'].dropna().unique().tolist() if 'CourseNumber' in group_data.columns else [],
+            'section_numbers': group_data['SectionNumber'].dropna().unique().tolist() if 'SectionNumber' in group_data.columns else [],
+            'course_codes': group_data['CourseCode'].dropna().unique().tolist() if 'CourseCode' in group_data.columns else []
+        }
+        
+        # Add date information
+        analysis['start_dates'] = group_data['StartDate'].dropna().unique().tolist() if 'StartDate' in group_data.columns else []
+        analysis['end_dates'] = group_data['EndDate'].dropna().unique().tolist() if 'EndDate' in group_data.columns else []
+        analysis['recorded_dates'] = group_data['RecordedDate'].dropna().unique().tolist() if 'RecordedDate' in group_data.columns else []
+        
+        # Analyze each question
+        for q_code, q_desc in self.questions.items():
+            if q_code in group_data.columns:
+                responses = group_data[q_code].dropna()
+                
+                if len(responses) > 0:
+                    # Determine question type
+                    if self.is_numeric_question(q_desc):
+                        try:
+                            numeric_responses = pd.to_numeric(responses, errors='coerce').dropna()
+                            if len(numeric_responses) > 0:
+                                analysis['responses'][q_code] = {
+                                    'question': q_desc,
+                                    'type': 'numeric',
+                                    'mean': numeric_responses.mean(),
+                                    'median': numeric_responses.median(),
+                                    'std': numeric_responses.std(),
+                                    'min': numeric_responses.min(),
+                                    'max': numeric_responses.max(),
+                                    'count': len(numeric_responses),
+                                    'values': numeric_responses.tolist()
+                                }
+                            else:
+                                # Fallback to categorical if numeric conversion fails
+                                response_counts = Counter(responses)
+                                total_responses = len(responses)
+                                analysis['responses'][q_code] = {
+                                    'question': q_desc,
+                                    'type': 'categorical',
+                                    'count': total_responses,
+                                    'distribution': dict(response_counts),
+                                    'percentages': {k: (v/total_responses)*100 for k, v in response_counts.items()},
+                                    'most_common': response_counts.most_common(5),
+                                    'responses': responses.tolist()
+                                }
+                        except:
+                            # Fallback to categorical if numeric conversion fails
+                            response_counts = Counter(responses)
+                            total_responses = len(responses)
+                            analysis['responses'][q_code] = {
+                                'question': q_desc,
+                                'type': 'categorical',
+                                'count': total_responses,
+                                'distribution': dict(response_counts),
+                                'percentages': {k: (v/total_responses)*100 for k, v in response_counts.items()},
+                                'most_common': response_counts.most_common(5),
+                                'responses': responses.tolist()
+                            }
+                    else:
+                        # Categorical question
+                        response_counts = Counter(responses)
+                        total_responses = len(responses)
+                        analysis['responses'][q_code] = {
+                            'question': q_desc,
+                            'type': 'categorical',
+                            'count': total_responses,
+                            'distribution': dict(response_counts),
+                            'percentages': {k: (v/total_responses)*100 for k, v in response_counts.items()},
+                            'most_common': response_counts.most_common(5),
+                            'responses': responses.tolist()
+                        }
+        
+        return analysis
+    
+    def is_numeric_question(self, question_text):
+        """Check if a question is numeric based on its description"""
+        question_lower = question_text.lower()
+        return any(keyword in question_lower for keyword in ['hour', 'time', 'week', 'attend', 'numeric', 'number', 'count'])
     
     def get_all_response_options(self, question_text):
         """Get all possible response options for a question"""
@@ -725,27 +843,23 @@ class SurveyAnalysisPDFSystem:
         elif facilitator_satisfaction >= 60:
             summary_points.append(f"<b>Good Facilitator Performance:</b> {facilitator_satisfaction:.1f}% positive rating")
         else:
-            summary_points.append(f"<b>Facilitator Performance Needs Improvement:</b> {facilitator_satisfaction:.1f}% positive rating")
+            summary_points.append(f"<b>Facilitator Performance:</b> {facilitator_satisfaction:.1f}% positive rating")
         
         if course_satisfaction >= 80:
             summary_points.append(f"<b>Excellent Course Quality:</b> {course_satisfaction:.1f}% positive rating")
         elif course_satisfaction >= 60:
             summary_points.append(f"<b>Good Course Quality:</b> {course_satisfaction:.1f}% positive rating")
         else:
-            summary_points.append(f"<b>Course Quality Needs Improvement:</b> {course_satisfaction:.1f}% positive rating")
+            summary_points.append(f"<b>Course Quality:</b> {course_satisfaction:.1f}% positive rating")
         
         # Response volume assessment
         if analysis['total_responses'] >= 10:
-            summary_points.append(f"<b>Strong Response Rate:</b> {analysis['total_responses']} responses provide reliable insights")
+            summary_points.append(f"<b>Strong Response Volume:</b> {analysis['total_responses']} responses provide reliable insights")
         elif analysis['total_responses'] >= 5:
-            summary_points.append(f"<b>Moderate Response Rate:</b> {analysis['total_responses']} responses provide some insights")
+            summary_points.append(f"<b>Moderate Response Volume:</b> {analysis['total_responses']} responses provide some insights")
         else:
-            summary_points.append(f"<b>Limited Response Rate:</b> {analysis['total_responses']} responses - consider additional feedback collection")
+            summary_points.append(f"<b>Limited Response Volume:</b> {analysis['total_responses']} responses - consider additional feedback collection")
         
-        # Key concerns identification
-        concerns = self.identify_key_concerns(analysis)
-        if concerns:
-            summary_points.append(f"<b>Key Areas for Improvement:</b> {', '.join(concerns[:3])}")
         
         # Positive highlights
         highlights = self.identify_positive_highlights(analysis)
@@ -889,7 +1003,7 @@ class SurveyAnalysisPDFSystem:
         avg_study_time = 0
         if 'Q7_1' in analysis['responses']:
             study_data = analysis['responses']['Q7_1']
-            if study_data['type'] == 'numeric' and study_data['mean']:
+            if 'mean' in study_data and study_data['mean']:
                 avg_study_time = study_data['mean']
         
         kpi_data = [
@@ -924,7 +1038,7 @@ class SurveyAnalysisPDFSystem:
         elif score >= 40:
             return "Fair"
         else:
-            return "Needs Improvement"
+            return "Below Average"
     
     def analyze_question_group(self, analysis, questions, group_type):
         """Analyze a group of questions and return formatted content"""
@@ -955,10 +1069,122 @@ class SurveyAnalysisPDFSystem:
         
         return KeepTogether(content)
     
+    def create_descriptive_filename(self, analysis):
+        """Create a descriptive filename based on course metadata"""
+        from datetime import datetime
+        
+        # Start with facilitator name
+        facilitator_name = analysis['group_name'].replace(' ', '_').replace(',', '').replace(':', '').replace('/', '_')
+        
+        # Get course information
+        course_info = []
+        
+        # Add course number if available
+        if analysis.get('course_numbers'):
+            course_numbers = [str(num) for num in analysis['course_numbers']]
+            course_info.append(f"Course{'-'.join(course_numbers)}")
+        
+        # Add section number if available
+        if analysis.get('section_numbers'):
+            section_numbers = [str(sec) for sec in analysis['section_numbers']]
+            course_info.append(f"Sec{'-'.join(section_numbers)}")
+        
+        # Add course code if available
+        if analysis.get('course_codes'):
+            course_codes = [str(code) for code in analysis['course_codes']]
+            course_info.append(f"Code{'-'.join(course_codes)}")
+        
+        # Add course title (shortened) if available
+        if analysis.get('courses'):
+            course_title = analysis['courses'][0]  # Use first course title
+            # Shorten course title to avoid very long filenames
+            if len(course_title) > 20:
+                course_title = course_title[:20] + "..."
+            course_title = course_title.replace(' ', '_').replace(',', '').replace(':', '').replace('/', '_')
+            course_info.append(course_title)
+        
+        # Add date information if available
+        date_info = []
+        if analysis.get('start_dates'):
+            try:
+                # Try to parse and format the start date
+                start_date = analysis['start_dates'][0]
+                if isinstance(start_date, str) and len(start_date) >= 4:
+                    # Extract year if available
+                    if start_date[:4].isdigit():
+                        date_info.append(f"Start{start_date[:4]}")
+            except:
+                pass
+        
+        if analysis.get('end_dates'):
+            try:
+                # Try to parse and format the end date
+                end_date = analysis['end_dates'][0]
+                if isinstance(end_date, str) and len(end_date) >= 4:
+                    # Extract year if available
+                    if end_date[:4].isdigit():
+                        date_info.append(f"End{end_date[:4]}")
+            except:
+                pass
+        
+        # If no specific dates, use current year
+        if not date_info:
+            current_year = datetime.now().year
+            date_info.append(f"Year{current_year}")
+        
+        # Combine all parts
+        filename_parts = [facilitator_name]
+        if course_info:
+            filename_parts.extend(course_info)
+        if date_info:
+            filename_parts.extend(date_info)
+        
+        # Join with underscores and add .pdf extension
+        filename = "_".join(filename_parts) + "_Analysis.pdf"
+        
+        # Ensure filename is not too long (max 200 characters)
+        if len(filename) > 200:
+            # Truncate but keep the essential parts
+            essential_parts = [facilitator_name]
+            if course_info:
+                essential_parts.append(course_info[0])  # Keep first course info
+            if date_info:
+                essential_parts.extend(date_info)
+            filename = "_".join(essential_parts) + "_Analysis.pdf"
+        
+        return filename
+    
+    def calculate_response_rate(self, survey_responses, total_enrolled=None):
+        """
+        Calculate response rate if enrollment data is available
+        
+        True response rate = (Number of survey responses / Total enrolled students) × 100%
+        
+        To implement proper response rate calculation:
+        1. Add enrollment data to CSV (e.g., 'TotalEnrolled' column)
+        2. Map enrollment column in map_essential_columns()
+        3. Extract enrollment data in analyze_group()
+        4. Use this function to calculate actual response rate
+        
+        Args:
+            survey_responses: Number of completed surveys
+            total_enrolled: Total number of students enrolled in the course(s)
+        
+        Returns:
+            tuple: (response_rate_percentage, formatted_string) or (None, error_message)
+        """
+        if total_enrolled is None or total_enrolled == 0:
+            return None, "Enrollment data not available"
+        
+        if total_enrolled < survey_responses:
+            return None, "Invalid data: responses exceed enrollment"
+        
+        response_rate = (survey_responses / total_enrolled) * 100
+        return response_rate, f"{response_rate:.1f}%"
+    
     def generate_group_pdf(self, analysis):
         """Generate PDF report for a group (facilitator, course title, or course code)"""
-        group_name = analysis['group_name'].replace(' ', '_').replace(',', '').replace(':', '').replace('/', '_')
-        filename = f"{group_name}_Analysis.pdf"
+        filename = self.create_descriptive_filename(analysis)
         filepath = os.path.join(self.output_dir, filename)
         
         doc = SimpleDocTemplate(filepath, pagesize=A4, rightMargin=72, leftMargin=72, topMargin=72, bottomMargin=18)
@@ -966,8 +1192,12 @@ class SurveyAnalysisPDFSystem:
         
         # Title based on separation method
         if analysis['separation_method'] == 'facilitator':
-            course_section = analysis.get('courses', ['Unknown'])[0] if analysis.get('courses') else 'Unknown'
-            title_text = f"{analysis['group_name']} - {course_section} - 2025"
+            courses = analysis.get('courses', [])
+            if len(courses) == 1:
+                # Single course
+                title_text = f"{analysis['group_name']} - {courses[0]} - 2025"
+            else:
+                title_text = f"{analysis['group_name']} - Course Analysis - 2025"
         elif analysis['separation_method'] == 'course_title':
             title_text = f"{analysis['group_name']} - Course Analysis - 2025"
         elif analysis['separation_method'] == 'course_code':
@@ -1015,7 +1245,7 @@ class SurveyAnalysisPDFSystem:
             if analysis.get('instructors'):
                 story.append(Paragraph(f"<b>Instructors:</b> {', '.join(analysis['instructors'])}", self.styles['BulletPoint']))
         
-        story.append(Paragraph("<b>Response Rate:</b> 100% completion for group identification", self.styles['BulletPoint']))
+        story.append(Paragraph(f"<b>Survey Responses:</b> {analysis['total_responses']} completed surveys received", self.styles['BulletPoint']))
         
         story.append(Spacer(1, 20))
         
@@ -1025,16 +1255,28 @@ class SurveyAnalysisPDFSystem:
         story.append(facilitator_table)
         story.append(Spacer(1, 20))
         
+        # Comments About Facilitator
+        if 'Q3' in analysis['responses']:
+            story.append(Paragraph("Comments About Facilitator", self.styles['CustomHeading']))
+            comments = analysis['responses']['Q3']['responses']
+            for i, comment in enumerate(comments[:5], 1):
+                if comment.strip():
+                    # Format longer comments as bullet points
+                    if len(comment) > 100:
+                        # Split long comments into bullet points
+                        sentences = comment.split('. ')
+                        for j, sentence in enumerate(sentences[:3], 1):
+                            if sentence.strip():
+                                bullet_text = f"{sentence.strip()}{'.' if not sentence.endswith('.') else ''}"
+                                story.append(Paragraph(bullet_text, self.styles['BulletPoint']))
+                    else:
+                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
+            story.append(Spacer(1, 20))
+        
         # Course Evaluation Analysis - Horizontal Likert Table
         story.append(Paragraph("Course Evaluation Analysis", self.styles['CustomHeading']))
         course_table = self.create_likert_horizontal_table(analysis, 'course', 'Course Evaluation')
         story.append(course_table)
-        story.append(Spacer(1, 20))
-        
-        # Course Components Analysis - Horizontal Likert Table
-        story.append(Paragraph("Course Components Analysis", self.styles['CustomHeading']))
-        component_table = self.create_likert_horizontal_table(analysis, 'component', 'Course Components')
-        story.append(component_table)
         story.append(Spacer(1, 20))
         
         # Comments About Course
@@ -1055,23 +1297,12 @@ class SurveyAnalysisPDFSystem:
                         story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
             story.append(Spacer(1, 20))
         
-        # Comments About Facilitator
-        if 'Q3' in analysis['responses']:
-            story.append(Paragraph("Comments About Facilitator", self.styles['CustomHeading']))
-            comments = analysis['responses']['Q3']['responses']
-            for i, comment in enumerate(comments[:5], 1):
-                if comment.strip():
-                    # Format longer comments as bullet points
-                    if len(comment) > 100:
-                        # Split long comments into bullet points
-                        sentences = comment.split('. ')
-                        for j, sentence in enumerate(sentences[:3], 1):
-                            if sentence.strip():
-                                bullet_text = f"{sentence.strip()}{'.' if not sentence.endswith('.') else ''}"
-                                story.append(Paragraph(bullet_text, self.styles['BulletPoint']))
-                    else:
-                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
-            story.append(Spacer(1, 20))
+        # Course Components Analysis - Horizontal Likert Table
+        story.append(Paragraph("Course Components Analysis", self.styles['CustomHeading']))
+        component_table = self.create_likert_horizontal_table(analysis, 'component', 'Course Components')
+        story.append(component_table)
+        story.append(Spacer(1, 20))
+        
         
         # Student Demographics Analysis
         story.append(Paragraph("Student Demographics Analysis", self.styles['CustomHeading']))
@@ -1093,7 +1324,11 @@ class SurveyAnalysisPDFSystem:
         # Study time
         if 'Q7_1' in analysis['responses']:
             story.append(Paragraph("Study Time", self.styles['CustomSubHeading']))
-            study_table = self.create_vertical_table_from_data(analysis['responses']['Q7_1'], 'numeric')
+            study_data = analysis['responses']['Q7_1']
+            if 'mean' in study_data:
+                study_table = self.create_vertical_table_from_data(study_data, 'numeric')
+            else:
+                study_table = self.create_vertical_table_from_data(study_data, 'categorical')
             story.append(study_table)
             story.append(Spacer(1, 12))
         
@@ -1103,13 +1338,6 @@ class SurveyAnalysisPDFSystem:
             difficulty_table = self.create_vertical_table_from_data(analysis['responses']['Q11'], 'categorical')
             story.append(difficulty_table)
             story.append(Spacer(1, 12))
-        
-        # Workload
-        if 'Q9' in analysis['responses']:
-            story.append(Paragraph("Course Workload", self.styles['CustomSubHeading']))
-            workload_table = self.create_vertical_table_from_data(analysis['responses']['Q9'], 'categorical')
-            story.append(workload_table)
-            story.append(Spacer(1, 20))
         
         
         # Build PDF
@@ -1176,8 +1404,18 @@ class SurveyAnalysisPDFSystem:
             print(f"\n📊 Analyzing {group}...")
             analysis = self.analyze_group_data(group)
             if analysis:
-                filepath = self.generate_group_pdf(analysis)
-                generated_files.append(filepath)
+                # Check if facilitator teaches multiple courses
+                if self.separation_method == 'facilitator' and len(analysis.get('courses', [])) > 1:
+                    # Generate separate PDF for each course
+                    for course in analysis['courses']:
+                        course_analysis = self.analyze_course_specific_data(group, course)
+                        if course_analysis:
+                            filepath = self.generate_group_pdf(course_analysis)
+                            generated_files.append(filepath)
+                else:
+                    # Generate single PDF for the group
+                    filepath = self.generate_group_pdf(analysis)
+                    generated_files.append(filepath)
         
         print(f"\n✅ Successfully generated {len(generated_files)} PDF reports!")
         print(f"📁 Reports saved in: {self.output_dir}/")

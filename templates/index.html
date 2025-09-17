@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Upload Survey Data - Survey Analysis System{% endblock %}
+{% block title %}Upload Survey Data - CourseInsights{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -9,7 +9,7 @@
         <div class="text-center mb-5">
             <h1 class="display-4 fw-bold text-dark mb-3">
                 <i class="fas fa-chart-line me-3"></i>
-                Data Analysis
+                CourseInsights
             </h1>
             <p class="lead text-muted mb-4">
                 Transform your survey data into professional PDF reports with just a few clicks
@@ -33,24 +33,9 @@
                     </div>
 
                     <div class="mb-4">
-                        <label class="form-label">Separate Analysis By:</label>
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" name="separation_method" id="facilitator" value="facilitator" checked>
-                            <label class="form-check-label" for="facilitator">
-                                <strong>Course Facilitator/Instructor</strong> - Generate separate reports for each instructor
-                            </label>
-                        </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" name="separation_method" id="course_title" value="course_title">
-                            <label class="form-check-label" for="course_title">
-                                <strong>Course Title</strong> - Generate separate reports for each course
-                            </label>
-                        </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" name="separation_method" id="course_code" value="course_code">
-                            <label class="form-check-label" for="course_code">
-                                <strong>Full Course Code</strong> - Generate separate reports for each course code
-                            </label>
+                        <div class="alert alert-success">
+                            <i class="fas fa-info-circle me-2"></i>
+                            <strong>Smart Analysis:</strong> The system will automatically generate separate reports for each course that each facilitator teaches, with descriptive filenames including course numbers, sections, codes, and dates.
                         </div>
                     </div>
 
@@ -82,9 +67,9 @@
                         <h5 class="card-title">How It Works</h5>
                         <ol class="list-group list-group-numbered list-group-flush">
                             <li class="list-group-item border-0 px-0">Upload your CSV survey data file</li>
-                            <li class="list-group-item border-0 px-0">System analyzes responses by facilitator</li>
-                            <li class="list-group-item border-0 px-0">Generate professional PDF reports</li>
-                            <li class="list-group-item border-0 px-0">Download individual and summary reports</li>
+                            <li class="list-group-item border-0 px-0">System automatically creates separate reports for each course</li>
+                            <li class="list-group-item border-0 px-0">Generate professional PDF reports with descriptive filenames</li>
+                            <li class="list-group-item border-0 px-0">Download course-specific and summary reports</li>
                         </ol>
                     </div>
                 </div>
@@ -99,7 +84,11 @@
                         <ul class="list-group list-group-flush">
                             <li class="list-group-item border-0 px-0">
                                 <i class="fas fa-check text-success me-2"></i>
-                                Individual facilitator reports
+                                Separate reports for each course
+                            </li>
+                            <li class="list-group-item border-0 px-0">
+                                <i class="fas fa-check text-success me-2"></i>
+                                Descriptive filenames with course details
                             </li>
                             <li class="list-group-item border-0 px-0">
                                 <i class="fas fa-check text-success me-2"></i>
@@ -111,11 +100,7 @@
                             </li>
                             <li class="list-group-item border-0 px-0">
                                 <i class="fas fa-check text-success me-2"></i>
-                                Testimonial information
-                            </li>
-                            <li class="list-group-item border-0 px-0">
-                                <i class="fas fa-check text-success me-2"></i>
-                                Demographics analysis
+                                Course-specific insights
                             </li>
                         </ul>
                     </div>

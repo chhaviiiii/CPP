@@ -1,17 +1,18 @@
-# Survey Analysis System
+# CourseInsights
 
-A professional survey analysis system that generates individual PDF reports for each course facilitator and an overall summary report. Available as both a command-line tool and a user-friendly web interface.
+A professional course analytics platform that generates individual PDF reports for each course with descriptive filenames and comprehensive analysis. Available as both a command-line tool and a user-friendly web interface.
 
 ## Features
 
-- **Multiple Separation Options**: Analyze by Course Facilitator, Course Title, or Full Course Code
-- **Individual Group Reports**: Separate PDF for each group with their specific data
+- **Smart Course Separation**: Automatically creates separate reports for each course each facilitator teaches
+- **Descriptive Filenames**: Reports include course numbers, sections, codes, and dates for easy identification
 - **Professional PDF Format**: Clean, minimalistic design with proper formatting
 - **Comprehensive Analysis**: Includes all survey questions with proper response scales
+- **Course-Specific Insights**: Tailored analysis for each individual course
 - **Testimonial Information**: Shows students willing to provide testimonials
 - **Demographics Analysis**: Student background information
-- **Key Performance Indicators**: Summary metrics for each group
-- **Web Interface**: User-friendly browser-based interface with separation method selection
+- **Key Performance Indicators**: Summary metrics for each course
+- **Web Interface**: User-friendly browser-based interface with smart analysis
 - **File Upload**: Easy CSV file upload and processing
 
 ## Quick Start
