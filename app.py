@@ -4,6 +4,7 @@ import tempfile
 import shutil
 from werkzeug.utils import secure_filename
 from survey_analyzer import SurveyAnalysisPDFSystem
+from course_analysis_by_number import CourseAnalysisByNumber
 import uuid
 
 app = Flask(__name__)
@@ -36,6 +37,9 @@ def upload_file():
         flash('No file selected')
         return redirect(url_for('index'))
     
+    # Get analysis type from form
+    analysis_type = request.form.get('analysis_type', 'facilitator')
+    
     if file and allowed_file(file.filename):
         try:
             # Generate unique session ID
@@ -48,12 +52,16 @@ def upload_file():
             file_path = os.path.join(session_folder, filename)
             file.save(file_path)
             
-            # Use facilitator separation method (automatically creates separate PDFs for each course)
-            separation_method = 'facilitator'
-            
-            # Run analysis
-            analyzer = SurveyAnalysisPDFSystem(file_path, separation_method)
-            analyzer.generate_all_pdf_reports()
+            # Run analysis based on selected type
+            if analysis_type == 'course_number':
+                # Course Number Analysis
+                analyzer = CourseAnalysisByNumber([file_path])
+                analyzer.analyze_all_courses()
+            else:
+                # Course Instructor & Section Analysis (default)
+                separation_method = 'facilitator'
+                analyzer = SurveyAnalysisPDFSystem(file_path, separation_method)
+                analyzer.generate_all_pdf_reports()
             
             # Move generated PDFs to session folder
             source_folder = 'analysis_pdf_reports'
@@ -71,7 +79,8 @@ def upload_file():
             return render_template('results.html', 
                                  session_id=session_id, 
                                  pdf_files=pdf_files,
-                                 total_files=len(pdf_files))
+                                 total_files=len(pdf_files),
+                                 analysis_type=analysis_type)
             
         except Exception as e:
             flash(f'Error processing file: {str(e)}')
@@ -98,7 +107,8 @@ def view_results(session_id):
         return render_template('results.html', 
                              session_id=session_id, 
                              pdf_files=pdf_files,
-                             total_files=len(pdf_files))
+                             total_files=len(pdf_files),
+                             analysis_type='unknown')
     else:
         flash('Results not found')
         return redirect(url_for('index'))

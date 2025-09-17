@@ -866,6 +866,16 @@ class SurveyAnalysisPDFSystem:
         if highlights:
             summary_points.append(f"<b>Strengths:</b> {', '.join(highlights[:3])}")
         
+        # Key strengths from comment analysis
+        key_strengths = self.extract_key_strengths(analysis)
+        if key_strengths:
+            summary_points.append(f"<b>Key Strengths:</b> {', '.join(key_strengths[:3])}")
+        
+        # Areas for improvement from comment analysis
+        improvement_areas = self.extract_improvement_areas(analysis)
+        if improvement_areas:
+            summary_points.append(f"<b>Areas for Improvement:</b> {', '.join(improvement_areas[:3])}")
+        
         # Testimonial willingness
         testimonial_rate = self.calculate_testimonial_rate(analysis)
         if testimonial_rate > 0:
@@ -1384,6 +1394,173 @@ class SurveyAnalysisPDFSystem:
         recommendations.append("Monitor trends over time to identify improvement patterns")
         
         return recommendations
+    
+    def analyze_comment_themes(self, comments, theme_type='general'):
+        """Analyze comments to extract key themes and patterns"""
+        if not comments or len(comments) == 0:
+            return []
+        
+        # Convert to lowercase for analysis
+        all_comments = [str(comment).lower().strip() for comment in comments if str(comment).strip()]
+        
+        if not all_comments:
+            return []
+        
+        # Define theme keywords based on type
+        if theme_type == 'strengths':
+            theme_keywords = {
+                'excellent_instructor': ['excellent', 'great', 'amazing', 'outstanding', 'fantastic', 'wonderful', 'superb', 'exceptional'],
+                'clear_communication': ['clear', 'understandable', 'explained well', 'easy to follow', 'well explained', 'crystal clear'],
+                'engaging_content': ['engaging', 'interesting', 'fascinating', 'captivating', 'compelling', 'exciting'],
+                'practical_application': ['practical', 'real-world', 'hands-on', 'applicable', 'useful', 'relevant'],
+                'supportive_environment': ['supportive', 'helpful', 'encouraging', 'patient', 'understanding', 'caring'],
+                'well_organized': ['organized', 'structured', 'well-planned', 'logical', 'systematic', 'coherent'],
+                'good_materials': ['materials', 'resources', 'content', 'readings', 'slides', 'handouts'],
+                'interactive_learning': ['interactive', 'discussion', 'participation', 'collaborative', 'group work']
+            }
+        else:  # improvement areas
+            theme_keywords = {
+                'communication_issues': ['unclear', 'confusing', 'hard to understand', 'difficult to follow', 'not clear', 'unclear instructions', 'could be clearer', 'needs clarification'],
+                'pacing_concerns': ['too fast', 'too slow', 'pacing', 'speed', 'rushed', 'slow', 'fast', 'more time', 'less time', 'overwhelming'],
+                'content_issues': ['boring', 'dry', 'uninteresting', 'not engaging', 'monotonous', 'repetitive', 'could be more', 'needs more', 'lacks'],
+                'technical_problems': ['technical issues', 'technology', 'platform', 'connection', 'audio', 'video', 'lag', 'glitch', 'bug', 'problem'],
+                'organization_concerns': ['disorganized', 'confusing', 'unclear structure', 'poor organization', 'chaotic', 'better organization', 'structure'],
+                'material_quality': ['outdated', 'poor quality', 'insufficient', 'lacking', 'missing', 'inadequate', 'better materials', 'more resources'],
+                'interaction_lack': ['no interaction', 'no discussion', 'no participation', 'isolated', 'lonely', 'more interaction', 'more discussion'],
+                'feedback_issues': ['no feedback', 'delayed feedback', 'insufficient feedback', 'unclear feedback', 'more feedback', 'better feedback'],
+                'instructor_improvement': ['instructor could', 'teacher could', 'professor could', 'better teaching', 'improve teaching', 'more engaging'],
+                'course_improvement': ['course could', 'class could', 'better course', 'improve course', 'enhance course', 'more practical']
+            }
+        
+        # Count theme occurrences
+        theme_counts = {}
+        for theme, keywords in theme_keywords.items():
+            count = 0
+            for comment in all_comments:
+                for keyword in keywords:
+                    if keyword in comment:
+                        count += 1
+                        break  # Count each comment only once per theme
+            if count > 0:
+                theme_counts[theme] = count
+        
+        # Sort by frequency and return top themes
+        sorted_themes = sorted(theme_counts.items(), key=lambda x: x[1], reverse=True)
+        
+        # Convert to readable format
+        theme_names = {
+            'excellent_instructor': 'Excellent Instructor Performance',
+            'clear_communication': 'Clear Communication',
+            'engaging_content': 'Engaging Content',
+            'practical_application': 'Practical Application',
+            'supportive_environment': 'Supportive Learning Environment',
+            'well_organized': 'Well-Organized Course Structure',
+            'good_materials': 'Quality Course Materials',
+            'interactive_learning': 'Interactive Learning Experience',
+            'communication_issues': 'Communication Clarity Issues',
+            'pacing_concerns': 'Course Pacing Concerns',
+            'content_issues': 'Content Engagement Issues',
+            'technical_problems': 'Technical Issues',
+            'organization_concerns': 'Course Organization Issues',
+            'material_quality': 'Course Material Quality Issues',
+            'interaction_lack': 'Limited Student Interaction',
+            'feedback_issues': 'Feedback and Support Issues',
+            'instructor_improvement': 'Instructor Teaching Methods',
+            'course_improvement': 'Course Content and Structure'
+        }
+        
+        return [(theme_names.get(theme, theme), count) for theme, count in sorted_themes[:5]]
+    
+    def extract_key_strengths(self, analysis):
+        """Extract key strengths from comments and feedback"""
+        strengths = []
+        
+        # Analyze Q11 - Course strengths
+        if 'Q11' in analysis['responses']:
+            q11_data = analysis['responses']['Q11']
+            if q11_data['type'] == 'text' and 'responses' in q11_data:
+                comment_themes = self.analyze_comment_themes(q11_data['responses'], 'strengths')
+                strengths.extend([theme for theme, count in comment_themes])
+        
+        # Analyze Q2 - Comments about instructor
+        if 'Q2' in analysis['responses']:
+            q2_data = analysis['responses']['Q2']
+            if q2_data['type'] == 'text' and 'responses' in q2_data:
+                comment_themes = self.analyze_comment_themes(q2_data['responses'], 'strengths')
+                strengths.extend([theme for theme, count in comment_themes])
+        
+        # Analyze Q7 - Most helpful parts of course
+        if 'Q7' in analysis['responses']:
+            q7_data = analysis['responses']['Q7']
+            if q7_data['type'] == 'text' and 'responses' in q7_data:
+                comment_themes = self.analyze_comment_themes(q7_data['responses'], 'strengths')
+                strengths.extend([theme for theme, count in comment_themes])
+        
+        # Remove duplicates while preserving order
+        seen = set()
+        unique_strengths = []
+        for strength in strengths:
+            if strength not in seen:
+                seen.add(strength)
+                unique_strengths.append(strength)
+        
+        return unique_strengths[:8]  # Return top 8 strengths
+    
+    def extract_improvement_areas(self, analysis):
+        """Extract key areas that need improvement from comments and feedback"""
+        improvements = []
+        
+        # Analyze Q3 - Comments about instructor (look for improvement themes)
+        if 'Q3' in analysis['responses']:
+            q3_data = analysis['responses']['Q3']
+            if q3_data['type'] == 'text' and 'responses' in q3_data:
+                comment_themes = self.analyze_comment_themes(q3_data['responses'], 'improvement')
+                improvements.extend([theme for theme, count in comment_themes])
+        
+        # Analyze Q5 - Comments about course (look for improvement themes)
+        if 'Q5' in analysis['responses']:
+            q5_data = analysis['responses']['Q5']
+            if q5_data['type'] == 'text' and 'responses' in q5_data:
+                comment_themes = self.analyze_comment_themes(q5_data['responses'], 'improvement')
+                improvements.extend([theme for theme, count in comment_themes])
+        
+        # Analyze Q12 - Suggestions for course improvement
+        if 'Q12' in analysis['responses']:
+            q12_data = analysis['responses']['Q12']
+            if q12_data['type'] == 'text' and 'responses' in q12_data:
+                comment_themes = self.analyze_comment_themes(q12_data['responses'], 'improvement')
+                improvements.extend([theme for theme, count in comment_themes])
+        
+        # Analyze Q13 - Suggestions for instructor improvement
+        if 'Q13' in analysis['responses']:
+            q13_data = analysis['responses']['Q13']
+            if q13_data['type'] == 'text' and 'responses' in q13_data:
+                comment_themes = self.analyze_comment_themes(q13_data['responses'], 'improvement')
+                improvements.extend([theme for theme, count in comment_themes])
+        
+        # Analyze Q8 - Less helpful parts that could be improved
+        if 'Q8' in analysis['responses']:
+            q8_data = analysis['responses']['Q8']
+            if q8_data['type'] == 'text' and 'responses' in q8_data:
+                comment_themes = self.analyze_comment_themes(q8_data['responses'], 'improvement')
+                improvements.extend([theme for theme, count in comment_themes])
+        
+        # Analyze Q16 - Additional feedback/comments
+        if 'Q16' in analysis['responses']:
+            q16_data = analysis['responses']['Q16']
+            if q16_data['type'] == 'text' and 'responses' in q16_data:
+                comment_themes = self.analyze_comment_themes(q16_data['responses'], 'improvement')
+                improvements.extend([theme for theme, count in comment_themes])
+        
+        # Remove duplicates while preserving order
+        seen = set()
+        unique_improvements = []
+        for improvement in improvements:
+            if improvement not in seen:
+                seen.add(improvement)
+                unique_improvements.append(improvement)
+        
+        return unique_improvements[:8]  # Return top 8 improvement areas
     
     def generate_all_pdf_reports(self):
         """Generate PDF reports for all groups"""
