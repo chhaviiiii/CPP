@@ -5,6 +5,7 @@ import shutil
 from werkzeug.utils import secure_filename
 from survey_analyzer import SurveyAnalysisPDFSystem
 from course_analysis_by_number import CourseAnalysisByNumber
+from comprehensive_course_section_analysis import ComprehensiveCourseSectionAnalysis
 import uuid
 
 app = Flask(__name__)
@@ -53,25 +54,47 @@ def upload_file():
             file.save(file_path)
             
             # Run analysis based on selected type
-            if analysis_type == 'course_number':
+            if analysis_type == 'comprehensive_section':
+                # Comprehensive Section Analysis (by course section)
+                analyzer = ComprehensiveCourseSectionAnalysis([file_path], filter_sections=None)
+                generated_files = analyzer.generate_all_section_reports()
+                # Move generated PDFs from course_section_analysis_reports to session folder
+                source_folder = 'course_section_analysis_reports'
+                if os.path.exists(source_folder):
+                    # Walk through all subdirectories to find PDFs
+                    for root, dirs, files in os.walk(source_folder):
+                        for pdf_file in files:
+                            if pdf_file.endswith('.pdf'):
+                                source_path = os.path.join(root, pdf_file)
+                                dest_path = os.path.join(session_folder, pdf_file)
+                                shutil.move(source_path, dest_path)
+            elif analysis_type == 'course_number':
                 # Course Number Analysis
                 analyzer = CourseAnalysisByNumber([file_path])
                 analyzer.analyze_all_courses()
+                # Move generated PDFs to session folder
+                source_folder = 'analysis_pdf_reports'
+                if os.path.exists(source_folder):
+                    for pdf_file in os.listdir(source_folder):
+                        if pdf_file.endswith('.pdf'):
+                            shutil.move(
+                                os.path.join(source_folder, pdf_file),
+                                os.path.join(session_folder, pdf_file)
+                            )
             else:
-                # Course Instructor & Section Analysis (default)
+                # CompSci Template - Course Instructor Analysis (default)
                 separation_method = 'facilitator'
                 analyzer = SurveyAnalysisPDFSystem(file_path, separation_method)
                 analyzer.generate_all_pdf_reports()
-            
-            # Move generated PDFs to session folder
-            source_folder = 'analysis_pdf_reports'
-            if os.path.exists(source_folder):
-                for pdf_file in os.listdir(source_folder):
-                    if pdf_file.endswith('.pdf'):
-                        shutil.move(
-                            os.path.join(source_folder, pdf_file),
-                            os.path.join(session_folder, pdf_file)
-                        )
+                # Move generated PDFs to session folder
+                source_folder = 'analysis_pdf_reports'
+                if os.path.exists(source_folder):
+                    for pdf_file in os.listdir(source_folder):
+                        if pdf_file.endswith('.pdf'):
+                            shutil.move(
+                                os.path.join(source_folder, pdf_file),
+                                os.path.join(session_folder, pdf_file)
+                            )
             
             # Get list of generated files
             pdf_files = [f for f in os.listdir(session_folder) if f.endswith('.pdf')]

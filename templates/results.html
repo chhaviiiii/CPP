@@ -56,6 +56,8 @@
                                                 <h6 class="mb-1">
                                                     {% if 'Overall_Summary' in pdf_file %}
                                                         Overall Summary Report
+                                                    {% elif analysis_type == 'comprehensive_section' %}
+                                                        {{ pdf_file.replace('.pdf', '').replace('_', ' ').replace('Section', 'Section ') }}
                                                     {% elif analysis_type == 'course_number' %}
                                                         {{ pdf_file.replace('.pdf', '').replace('_', ' ').replace(' - ', ' - ') }}
                                                     {% else %}
@@ -86,7 +88,38 @@
                                     <i class="fas fa-list-alt"></i>
                                 </div>
                                 <h5 class="card-title">Report Contents</h5>
-                                {% if analysis_type == 'course_number' %}
+                                {% if analysis_type == 'comprehensive_section' %}
+                                <ul class="list-unstyled">
+                                    <li class="mb-2">
+                                        <i class="fas fa-chart-line text-primary me-2"></i>
+                                        Executive Summary
+                                    </li>
+                                    <li class="mb-2">
+                                        <i class="fas fa-graduation-cap text-primary me-2"></i>
+                                        Section Overview
+                                    </li>
+                                    <li class="mb-2">
+                                        <i class="fas fa-user-tie text-primary me-2"></i>
+                                        Instructor Performance Analysis
+                                    </li>
+                                    <li class="mb-2">
+                                        <i class="fas fa-comments text-primary me-2"></i>
+                                        Course Evaluation Analysis
+                                    </li>
+                                    <li class="mb-2">
+                                        <i class="fas fa-cogs text-primary me-2"></i>
+                                        Course Components Analysis
+                                    </li>
+                                    <li class="mb-2">
+                                        <i class="fas fa-users text-primary me-2"></i>
+                                        Demographics & Course Information
+                                    </li>
+                                    <li class="mb-2">
+                                        <i class="fas fa-star text-primary me-2"></i>
+                                        Detailed Section Insights
+                                    </li>
+                                </ul>
+                                {% elif analysis_type == 'course_number' %}
                                 <ul class="list-unstyled">
                                     <li class="mb-2">
                                         <i class="fas fa-chart-line text-primary me-2"></i>
