@@ -611,6 +611,25 @@ class ComprehensiveCourseSectionAnalysis:
         
         return analysis
     
+    def get_course_category(self, course_title):
+        """Determine if course is AI or Cyber based on title"""
+        course_lower = course_title.lower()
+        
+        # Keywords to identify course types
+        ai_keywords = ['ai', 'artificial intelligence', 'machine learning', 'data science']
+        cyber_keywords = ['cyber', 'security', 'hacking', 'ethical hacking', 'defending']
+        
+        # Check if it's a Cyber course (prioritize Cyber over AI)
+        is_cyber = any(keyword in course_lower for keyword in cyber_keywords)
+        is_ai = any(keyword in course_lower for keyword in ai_keywords)
+        
+        if is_cyber:
+            return 'Cyber'
+        elif is_ai:
+            return 'AI'
+        else:
+            return 'Other'
+    
     def create_organized_directory_structure(self):
         """Create organized directory structure for output"""
         # Create base directory
@@ -618,9 +637,27 @@ class ComprehensiveCourseSectionAnalysis:
             os.makedirs(self.base_output_dir)
             print(f"📁 Created base output directory: {self.base_output_dir}")
         
-        # Create subdirectories for each course
+        # Create category folders
+        ai_dir = os.path.join(self.base_output_dir, "AI_Courses")
+        cyber_dir = os.path.join(self.base_output_dir, "Cyber_Courses")
+        other_dir = os.path.join(self.base_output_dir, "Other_Courses")
+        
+        for cat_dir in [ai_dir, cyber_dir, other_dir]:
+            if not os.path.exists(cat_dir):
+                os.makedirs(cat_dir)
+        
+        # Create subdirectories for each course in appropriate category folder
         for course_key, course_info in self.course_sections.items():
-            course_dir = os.path.join(self.base_output_dir, f"{course_info['course_number']}_{self.sanitize_filename(course_info['course_title'])}")
+            category = self.get_course_category(course_info['course_title'])
+            
+            if category == 'AI':
+                category_dir = ai_dir
+            elif category == 'Cyber':
+                category_dir = cyber_dir
+            else:
+                category_dir = other_dir
+            
+            course_dir = os.path.join(category_dir, f"{course_info['course_number']}_{self.sanitize_filename(course_info['course_title'])}")
             if not os.path.exists(course_dir):
                 os.makedirs(course_dir)
                 print(f"📁 Created course directory: {course_dir}")
@@ -848,8 +885,22 @@ class ComprehensiveCourseSectionAnalysis:
     
     def generate_section_pdf(self, analysis):
         """Generate PDF report for a specific course section"""
-        # Create course-specific directory
-        course_dir = os.path.join(self.base_output_dir, f"{analysis['course_number']}_{self.sanitize_filename(analysis['course_title'])}")
+        # Determine category and create appropriate directory structure
+        category = self.get_course_category(analysis['course_title'])
+        
+        if category == 'AI':
+            category_dir = os.path.join(self.base_output_dir, "AI_Courses")
+        elif category == 'Cyber':
+            category_dir = os.path.join(self.base_output_dir, "Cyber_Courses")
+        else:
+            category_dir = os.path.join(self.base_output_dir, "Other_Courses")
+        
+        # Create category directory if it doesn't exist
+        if not os.path.exists(category_dir):
+            os.makedirs(category_dir)
+        
+        # Create course-specific directory within category
+        course_dir = os.path.join(category_dir, f"{analysis['course_number']}_{self.sanitize_filename(analysis['course_title'])}")
         if not os.path.exists(course_dir):
             os.makedirs(course_dir)
         
@@ -1195,17 +1246,7 @@ class ComprehensiveCourseSectionAnalysis:
         story.append(Paragraph("Course Components Analysis", self.styles['CustomHeading']))
         story.append(Paragraph("Please rate the usefulness of each of the following course components:", self.styles['CustomSubHeading']))
         
-        # List all possible response options
-        usefulness_options = [
-            'Very useful',
-            'Somewhat useful',
-            'Neutral',
-            'Not very useful',
-            'Not at all useful',
-            'Not Applicable'
-        ]
-        
-        # Show component responses in survey format
+        # Create a table for course components
         component_questions = ['Q4_1', 'Q4_2', 'Q4_3', 'Q4_4', 'Q4_5', 'Q4_6']
         component_labels = {
             'Q4_1': 'Interactive live sessions',
@@ -1216,39 +1257,103 @@ class ComprehensiveCourseSectionAnalysis:
             'Q4_6': 'Other, please specify'
         }
         
+        # Define rating options in order from most to least useful
+        # Map normalized keys to display values
+        rating_map = {
+            'very useful': 'Very useful',
+            'somewhat useful': 'Somewhat useful',
+            'neutral': 'Neutral',
+            'not very useful': 'Not very useful',
+            'not at all useful': 'Not at all useful',
+            'not applicable': 'Not applicable'
+        }
+        rating_options = ['Very useful', 'Somewhat useful', 'Neutral', 'Not very useful', 'Not at all useful']
+        
+        # Build table data
+        table_data = []
+        # Header row
+        header = ['Component'] + rating_options + ['Total']
+        table_data.append(header)
+        
+        # Data rows
         for q_code in component_questions:
+            label = component_labels.get(q_code, q_code)
+            row = [label]
+            
             if q_code in analysis['responses']:
                 data = analysis['responses'][q_code]
-                label = component_labels.get(q_code, q_code)
-                
                 if data['type'] == 'categorical' and 'distribution' in data:
-                    # Show all responses for this component with their counts
                     dist = data['distribution']
-                    if dist:
-                        # Show all responses sorted by count (descending)
-                        sorted_responses = sorted(dist.items(), key=lambda x: x[1], reverse=True)
-                        for response, count in sorted_responses:
-                            if response and str(response).strip() and str(response).lower() not in ['na', 'n/a', 'none', '']:
-                                story.append(Paragraph(f"<b>{label}:</b> {response} ({count} response(s))", self.styles['BulletPoint']))
-                elif data['type'] == 'text' and 'responses' in data:
-                    # For text responses, show them
-                    responses = [r for r in data['responses'] if r and str(r).strip()]
-                    for resp in responses:
-                        story.append(Paragraph(f"<b>{label}:</b> {resp}", self.styles['BulletPoint']))
+                    total = data['count']
+                    
+                    # Normalize distribution keys for case-insensitive matching
+                    normalized_dist = {}
+                    for key, value in dist.items():
+                        if key:
+                            normalized_key = str(key).lower().strip()
+                            # Find matching display value
+                            display_key = rating_map.get(normalized_key, key)
+                            normalized_dist[display_key] = normalized_dist.get(display_key, 0) + value
+                    
+                    # Add count for each rating option
+                    for rating in rating_options:
+                        count = normalized_dist.get(rating, 0)
+                        if count > 0:
+                            percentage = (count / total * 100) if total > 0 else 0
+                            row.append(f"{count} ({percentage:.0f}%)")
+                        else:
+                            row.append("0")
+                    
+                    # Add total
+                    row.append(str(total))
+                else:
+                    # No data for this component
+                    row.extend(["0"] * len(rating_options))
+                    row.append("0")
             else:
-                # Show that this component has no data
-                label = component_labels.get(q_code, q_code)
-                story.append(Paragraph(f"<b>{label}:</b> No responses", self.styles['BulletPoint']))
+                # Component not found
+                row.extend(["0"] * len(rating_options))
+                row.append("0")
+            
+            table_data.append(row)
+        
+        # Create and style the table
+        if len(table_data) > 1:
+            # Calculate column widths
+            col_widths = [2.2*inch] + [0.9*inch] * len(rating_options) + [0.6*inch]
+            table = Table(table_data, colWidths=col_widths)
+            table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.lightgrey),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.black),
+                ('ALIGN', (0, 0), (0, -1), 'LEFT'),  # Left align component names
+                ('ALIGN', (1, 0), (-1, -1), 'CENTER'),  # Center align data columns
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, 0), 8),
+                ('FONTSIZE', (0, 1), (0, -1), 8),  # Component names
+                ('FONTSIZE', (1, 1), (-1, -1), 7),  # Data cells
+                ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+                ('TOPPADDING', (0, 1), (-1, -1), 6),
+                ('BOTTOMPADDING', (0, 1), (-1, -1), 6),
+                ('LEFTPADDING', (0, 0), (-1, -1), 4),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+                ('BACKGROUND', (0, 1), (-1, -1), colors.white),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.black),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.lightgrey])
+            ]))
+            story.append(table)
+            story.append(Spacer(1, 12))
         
         # Check for Q4_6_TEXT (Other component text)
         if 'Q4_6_TEXT' in analysis.get('responses', {}):
             other_text = analysis['responses']['Q4_6_TEXT']
             if other_text.get('type') == 'text' and 'responses' in other_text:
                 other_responses = [r for r in other_text['responses'] if r and str(r).strip()]
-                for resp in other_responses:
-                    story.append(Paragraph(f"<b>Other, please specify:</b> {resp}", self.styles['BulletPoint']))
-        
-        story.append(Spacer(1, 12))
+                if other_responses:
+                    story.append(Paragraph("<b>Other components specified:</b>", self.styles['CustomSubHeading']))
+                    for resp in other_responses:
+                        story.append(Paragraph(f"• {resp}", self.styles['BulletPoint']))
+                    story.append(Spacer(1, 12))
         
         # Q5 - Course Difficulty
         if 'Q5' in analysis['responses']:
@@ -1474,29 +1579,38 @@ def main():
     print("🎯 Comprehensive Course Section Analysis System")
     print("=" * 60)
     
-    # Get CSV files from data directory
-    data_dir = "data"
-    csv_files = []
+    # Process only the specific CSV file
+    csv_file = "data/Cyber Surveys 2025 - D1 test_December 4, 2025_15.07.csv"
     
-    if os.path.exists(data_dir):
-        for file in os.listdir(data_dir):
-            if file.endswith('.csv'):
-                csv_files.append(os.path.join(data_dir, file))
-    
-    # Also check for the new CSV file in Cloud 4 directory
-    cloud4_csv = "/Users/chhavinayyar/Downloads/Cloud 4/AI/Cyber Surveys 2025 - D1 test_November 13, 2025_10.50.csv"
-    if os.path.exists(cloud4_csv) and cloud4_csv not in csv_files:
-        csv_files.append(cloud4_csv)
-    
-    if not csv_files:
-        print("❌ No CSV files found!")
+    if not os.path.exists(csv_file):
+        print(f"❌ CSV file not found: {csv_file}")
         return
     
-    # Filter for specific sections: 0402-002, 0506-002, 0508-001, 0476-003
-    filter_sections = ['0402-002', '0506-002', '0508-001', '0476-003']
+    print(f"📄 Processing CSV file: {csv_file}")
     
-    # Initialize and run analysis with section filter
-    analyzer = ComprehensiveCourseSectionAnalysis(csv_files, filter_sections=filter_sections)
+    # Filter for specific sections only
+    filter_sections = [
+        '0476 - 001', '0476 - 002', '0476-003',
+        '0506-001', '0506-002',
+        '0400 - 003', '0400 - 004',
+        '0401 - 001', '0401 - 002', '0401 - 003',
+        '0399 - 002', '0399 - 003', '0399-004',
+        '0402 - 001', '0402-002',
+        '0160 - 006', '0160 - 007', '0160 - 008',
+        '0161 - 005', '0161 - 006', '0161 - 007', '0161-008',
+        '0508-001',
+        '0164 - 002',
+        '0162 - 004', '0162 - 005',
+        '0158 - 006', '0158 - 007',
+        '0434 - 002',
+        '0236 - 010', '0236 - 011',
+        '0235 - 010', '0235 - 011',
+        '0163 - 002', '0163-004',
+        '0165 - 001', '0165 - 002', '0165 - 005'
+    ]
+    
+    # Initialize and run analysis
+    analyzer = ComprehensiveCourseSectionAnalysis(csv_file, filter_sections=filter_sections)
     generated_files = analyzer.generate_all_section_reports()
     
     if generated_files:

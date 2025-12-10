@@ -41,7 +41,7 @@
                                         <div class="form-check">
                                             <input class="form-check-input" type="radio" name="analysis_type" id="compsci_template" value="facilitator" checked>
                                             <label class="form-check-label" for="compsci_template">
-                                                <strong>CompSci Template (By Instructor)</strong>
+                                                <strong>Instructor-Based Analysis</strong>
                                             </label>
                                         </div>
                                         <p class="text-muted small mt-2">Separate reports for each course that each instructor teaches, organized by instructor. Uses the CompSci template format with descriptive filenames including course numbers, sections, codes, and dates.</p>
@@ -54,7 +54,7 @@
                                         <div class="form-check">
                                             <input class="form-check-input" type="radio" name="analysis_type" id="comprehensive_section" value="comprehensive_section">
                                             <label class="form-check-label" for="comprehensive_section">
-                                                <strong>Comprehensive Section Analysis</strong>
+                                                <strong>Section-Based Analysis</strong>
                                             </label>
                                         </div>
                                         <p class="text-muted small mt-2">Separate reports for each course section, organized by course number and section. Generates detailed analysis reports for each individual section with comprehensive insights.</p>
@@ -67,7 +67,7 @@
                     <div class="mb-4">
                         <div class="alert alert-info" id="analysisInfo">
                             <i class="fas fa-info-circle me-2"></i>
-                            <strong>CompSci Template (By Instructor):</strong> The system will automatically generate separate reports for each course that each instructor teaches, with descriptive filenames including course numbers, sections, codes, and dates.
+                            <strong>Instructor-Based Analysis:</strong> The system will automatically generate separate reports for each course that each instructor teaches, with descriptive filenames including course numbers, sections, codes, and dates.
                         </div>
                     </div>
 
@@ -178,9 +178,9 @@ document.addEventListener('DOMContentLoaded', function() {
     
     function updateInfoText() {
         if (compsciRadio.checked) {
-            analysisInfo.innerHTML = '<i class="fas fa-info-circle me-2"></i><strong>CompSci Template (By Instructor):</strong> The system will automatically generate separate reports for each course that each instructor teaches, with descriptive filenames including course numbers, sections, codes, and dates.';
+            analysisInfo.innerHTML = '<i class="fas fa-info-circle me-2"></i><strong>Instructor-Based Analysis:</strong> The system will automatically generate separate reports for each course that each instructor teaches, with descriptive filenames including course numbers, sections, codes, and dates.';
         } else if (comprehensiveSectionRadio.checked) {
-            analysisInfo.innerHTML = '<i class="fas fa-info-circle me-2"></i><strong>Comprehensive Section Analysis:</strong> The system will generate separate reports for each course section, organized by course number and section. Each report includes detailed analysis with comprehensive insights for that specific section.';
+            analysisInfo.innerHTML = '<i class="fas fa-info-circle me-2"></i><strong>Section-Based Analysis:</strong> The system will generate separate reports for each course section, organized by course number and section. Each report includes detailed analysis with comprehensive insights for that specific section.';
         }
     }
     

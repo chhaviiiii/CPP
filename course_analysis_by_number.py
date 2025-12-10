@@ -83,17 +83,6 @@ class CourseAnalysisByNumber:
             bulletText='•'
         ))
         
-        # Indented bullet point style for sub-items
-        self.styles.add(ParagraphStyle(
-            name='IndentedBulletPoint',
-            parent=self.styles['Normal'],
-            fontSize=9,
-            spaceAfter=3,
-            leftIndent=40,
-            bulletIndent=30,
-            bulletText='•'
-        ))
-        
         # Metric style for key numbers
         self.styles.add(ParagraphStyle(
             name='Metric',
@@ -760,21 +749,20 @@ class CourseAnalysisByNumber:
         else:
             summary_points.append(f"<b>Limited Response Volume:</b> {analysis['total_responses']} responses - consider additional feedback collection")
         
+        # Positive highlights
+        highlights = self.identify_positive_highlights(analysis)
+        if highlights:
+            summary_points.append(f"<b>Strengths:</b> {', '.join(highlights[:3])}")
+        
         # Key strengths from comment analysis
         key_strengths = self.extract_key_strengths(analysis)
         if key_strengths:
-            summary_points.append("<b>Key Strengths:</b>")
-            for strength in key_strengths[:3]:
-                strength_desc = self.get_strength_description(strength)
-                summary_points.append(f"{strength}: {strength_desc}")
+            summary_points.append(f"<b>Key Strengths:</b> {', '.join(key_strengths[:3])}")
         
         # Areas for improvement from comment analysis
         improvement_areas = self.extract_improvement_areas(analysis)
         if improvement_areas:
-            summary_points.append("<b>Areas for Improvement:</b>")
-            for improvement in improvement_areas[:3]:
-                improvement_desc = self.get_improvement_description(improvement)
-                summary_points.append(f"{improvement}: {improvement_desc}")
+            summary_points.append(f"<b>Areas for Improvement:</b> {', '.join(improvement_areas[:3])}")
         
         return summary_points
     
@@ -1005,82 +993,6 @@ class CourseAnalysisByNumber:
         
         return unique_improvements[:8]  # Return top 8 improvement areas
     
-    def get_detailed_strengths_descriptions(self, strengths):
-        """Convert strength themes to detailed descriptions"""
-        strength_descriptions = {
-            'Excellent Instructor Performance': 'Instructor demonstrated exceptional teaching skills, knowledge, and student engagement',
-            'Clear Communication': 'Instructor provided clear explanations, instructions, and feedback that students could easily understand',
-            'Engaging Content': 'Course material was interesting, captivating, and held student attention throughout',
-            'Practical Application': 'Course content included real-world examples, hands-on activities, and applicable skills',
-            'Supportive Learning Environment': 'Instructor created a welcoming, encouraging atmosphere that supported student learning',
-            'Well-Organized Course Structure': 'Course was logically structured with clear progression and well-planned content delivery',
-            'Quality Course Materials': 'Resources, readings, and materials were comprehensive, relevant, and well-prepared',
-            'Interactive Learning Experience': 'Course included meaningful discussions, collaboration, and student participation opportunities'
-        }
-        
-        detailed_list = []
-        for strength in strengths:
-            if strength in strength_descriptions:
-                detailed_list.append(f"{strength} ({strength_descriptions[strength]})")
-            else:
-                detailed_list.append(strength)
-        
-        return ', '.join(detailed_list)
-    
-    def get_detailed_improvements_descriptions(self, improvements):
-        """Convert improvement themes to detailed descriptions"""
-        improvement_descriptions = {
-            'Communication Clarity Issues': 'Instructions, explanations, or feedback could be clearer and more understandable',
-            'Course Pacing Concerns': 'Course speed was either too fast or too slow for optimal student learning',
-            'Content Engagement Issues': 'Course material was not engaging enough or could be more interesting',
-            'Technical Issues': 'Technology, platform, or technical problems hindered the learning experience',
-            'Course Organization Issues': 'Course structure, flow, or organization could be improved for better clarity',
-            'Course Material Quality Issues': 'Resources, readings, or materials were outdated, insufficient, or of poor quality',
-            'Limited Student Interaction': 'Course lacked sufficient discussion, collaboration, or student participation opportunities',
-            'Feedback and Support Issues': 'Students needed more timely, detailed, or helpful feedback and support',
-            'Instructor Teaching Methods': 'Teaching approaches, methods, or delivery could be enhanced for better learning',
-            'Course Content and Structure': 'Overall course design, content, or structure needs improvement'
-        }
-        
-        detailed_list = []
-        for improvement in improvements:
-            if improvement in improvement_descriptions:
-                detailed_list.append(f"{improvement} ({improvement_descriptions[improvement]})")
-            else:
-                detailed_list.append(improvement)
-        
-        return ', '.join(detailed_list)
-    
-    def get_strength_description(self, strength):
-        """Get description for a single strength"""
-        strength_descriptions = {
-            'Excellent Instructor Performance': 'Instructor demonstrated exceptional teaching skills, knowledge, and student engagement',
-            'Clear Communication': 'Instructor provided clear explanations, instructions, and feedback that students could easily understand',
-            'Engaging Content': 'Course material was interesting, captivating, and held student attention throughout',
-            'Practical Application': 'Course content included real-world examples, hands-on activities, and applicable skills',
-            'Supportive Learning Environment': 'Instructor created a welcoming, encouraging atmosphere that supported student learning',
-            'Well-Organized Course Structure': 'Course was logically structured with clear progression and well-planned content delivery',
-            'Quality Course Materials': 'Resources, readings, and materials were comprehensive, relevant, and well-prepared',
-            'Interactive Learning Experience': 'Course included meaningful discussions, collaboration, and student participation opportunities'
-        }
-        return strength_descriptions.get(strength, 'Positive feedback identified in student comments')
-    
-    def get_improvement_description(self, improvement):
-        """Get description for a single improvement area"""
-        improvement_descriptions = {
-            'Communication Clarity Issues': 'Instructions, explanations, or feedback could be clearer and more understandable',
-            'Course Pacing Concerns': 'Course speed was either too fast or too slow for optimal student learning',
-            'Content Engagement Issues': 'Course material was not engaging enough or could be more interesting',
-            'Technical Issues': 'Technology, platform, or technical problems hindered the learning experience',
-            'Course Organization Issues': 'Course structure, flow, or organization could be improved for better clarity',
-            'Course Material Quality Issues': 'Resources, readings, or materials were outdated, insufficient, or of poor quality',
-            'Limited Student Interaction': 'Course lacked sufficient discussion, collaboration, or student participation opportunities',
-            'Feedback and Support Issues': 'Students needed more timely, detailed, or helpful feedback and support',
-            'Instructor Teaching Methods': 'Teaching approaches, methods, or delivery could be enhanced for better learning',
-            'Course Content and Structure': 'Overall course design, content, or structure needs improvement'
-        }
-        return improvement_descriptions.get(improvement, 'Area identified for improvement based on student feedback')
-    
     def generate_course_pdf(self, analysis):
         """Generate PDF report for a specific course"""
         filename = self.create_descriptive_filename(analysis)
@@ -1104,29 +1016,7 @@ class CourseAnalysisByNumber:
         story.append(Paragraph("Executive Summary", self.styles['CustomHeading']))
         executive_summary = self.generate_executive_summary(analysis)
         for point in executive_summary:
-            # Use indented style for Key Strengths and Areas for Improvement items
-            if (": " in point and 
-                ("Excellent Instructor Performance" in point or 
-                 "Clear Communication" in point or 
-                 "Practical Application" in point or
-                 "Communication Clarity Issues" in point or
-                 "Technical Issues" in point or
-                 "Course Organization Issues" in point or
-                 "Content Engagement Issues" in point or
-                 "Course Pacing Concerns" in point or
-                 "Course Material Quality Issues" in point or
-                 "Limited Student Interaction" in point or
-                 "Feedback and Support Issues" in point or
-                 "Instructor Teaching Methods" in point or
-                 "Course Content and Structure" in point or
-                 "Engaging Content" in point or
-                 "Supportive Learning Environment" in point or
-                 "Well-Organized Course Structure" in point or
-                 "Quality Course Materials" in point or
-                 "Interactive Learning Experience" in point)):
-                story.append(Paragraph(point, self.styles['IndentedBulletPoint']))
-            else:
-                story.append(Paragraph(point, self.styles['BulletPoint']))
+            story.append(Paragraph(point, self.styles['BulletPoint']))
         story.append(Spacer(1, 20))
         
         # Overview

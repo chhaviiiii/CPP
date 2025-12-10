@@ -1267,21 +1267,22 @@ class SurveyAnalysisPDFSystem:
         
         # Comments About Facilitator
         if 'Q3' in analysis['responses']:
-            story.append(Paragraph("Comments About Facilitator", self.styles['CustomHeading']))
             comments = analysis['responses']['Q3']['responses']
-            for i, comment in enumerate(comments[:5], 1):
-                if comment.strip():
+            valid_comments = [c for c in comments[:5] if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']]
+            if valid_comments:
+                story.append(Paragraph("Comments About Facilitator", self.styles['CustomHeading']))
+                for comment in valid_comments:
                     # Format longer comments as bullet points
-                    if len(comment) > 100:
+                    if len(str(comment)) > 100:
                         # Split long comments into bullet points
-                        sentences = comment.split('. ')
+                        sentences = str(comment).split('. ')
                         for j, sentence in enumerate(sentences[:3], 1):
                             if sentence.strip():
                                 bullet_text = f"{sentence.strip()}{'.' if not sentence.endswith('.') else ''}"
                                 story.append(Paragraph(bullet_text, self.styles['BulletPoint']))
                     else:
                         story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
-            story.append(Spacer(1, 20))
+                story.append(Spacer(1, 20))
         
         # Course Evaluation Analysis - Horizontal Likert Table
         story.append(Paragraph("Course Evaluation Analysis", self.styles['CustomHeading']))
@@ -1291,21 +1292,22 @@ class SurveyAnalysisPDFSystem:
         
         # Comments About Course
         if 'Q5' in analysis['responses']:
-            story.append(Paragraph("Comments About Course", self.styles['CustomHeading']))
             comments = analysis['responses']['Q5']['responses']
-            for i, comment in enumerate(comments[:5], 1):
-                if comment.strip():
+            valid_comments = [c for c in comments[:5] if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']]
+            if valid_comments:
+                story.append(Paragraph("Comments About Course", self.styles['CustomHeading']))
+                for comment in valid_comments:
                     # Format longer comments as bullet points
-                    if len(comment) > 100:
+                    if len(str(comment)) > 100:
                         # Split long comments into bullet points
-                        sentences = comment.split('. ')
+                        sentences = str(comment).split('. ')
                         for j, sentence in enumerate(sentences[:3], 1):
                             if sentence.strip():
                                 bullet_text = f"{sentence.strip()}{'.' if not sentence.endswith('.') else ''}"
                                 story.append(Paragraph(bullet_text, self.styles['BulletPoint']))
                     else:
                         story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
-            story.append(Spacer(1, 20))
+                story.append(Spacer(1, 20))
         
         # Course Components Analysis - Horizontal Likert Table
         story.append(Paragraph("Course Components Analysis", self.styles['CustomHeading']))
@@ -1347,6 +1349,130 @@ class SurveyAnalysisPDFSystem:
             story.append(Paragraph("Course Difficulty", self.styles['CustomSubHeading']))
             difficulty_table = self.create_vertical_table_from_data(analysis['responses']['Q11'], 'categorical')
             story.append(difficulty_table)
+            story.append(Spacer(1, 12))
+        
+        # Office Hours Analysis
+        story.append(Paragraph("Office Hours Analysis", self.styles['CustomHeading']))
+        
+        # Office hours attendance frequency
+        if 'Q8_1' in analysis['responses']:
+            story.append(Paragraph("Office Hours Attendance Frequency", self.styles['CustomSubHeading']))
+            office_hours_data = analysis['responses']['Q8_1']
+            if 'mean' in office_hours_data:
+                office_hours_table = self.create_vertical_table_from_data(office_hours_data, 'numeric')
+            else:
+                office_hours_table = self.create_vertical_table_from_data(office_hours_data, 'categorical')
+            story.append(office_hours_table)
+            story.append(Spacer(1, 12))
+        
+        # Interest in office hours
+        if 'Q9' in analysis['responses']:
+            story.append(Paragraph("Interest in Attending Office Hours", self.styles['CustomSubHeading']))
+            interest_table = self.create_vertical_table_from_data(analysis['responses']['Q9'], 'categorical')
+            story.append(interest_table)
+            story.append(Spacer(1, 12))
+        
+        # Helpfulness of office hours
+        if 'Q10' in analysis['responses']:
+            story.append(Paragraph("Helpfulness of Office Hours", self.styles['CustomSubHeading']))
+            helpfulness_table = self.create_vertical_table_from_data(analysis['responses']['Q10'], 'categorical')
+            story.append(helpfulness_table)
+            story.append(Spacer(1, 12))
+        
+        story.append(Spacer(1, 20))
+        
+        # Course Strengths
+        if 'Q12' in analysis['responses']:
+            q12_data = analysis['responses']['Q12']
+            if q12_data['type'] == 'text' and 'responses' in q12_data:
+                comments = q12_data['responses']
+                valid_comments = [c for c in comments[:10] if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']]
+                if valid_comments:
+                    story.append(Paragraph("Course Strengths", self.styles['CustomHeading']))
+                    for comment in valid_comments:
+                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
+                    story.append(Spacer(1, 20))
+        
+        # Suggestions for Course Improvement
+        if 'Q13' in analysis['responses']:
+            q13_data = analysis['responses']['Q13']
+            if q13_data['type'] == 'text' and 'responses' in q13_data:
+                comments = q13_data['responses']
+                valid_comments = [c for c in comments[:10] if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']]
+                if valid_comments:
+                    story.append(Paragraph("Suggestions for Course Improvement", self.styles['CustomHeading']))
+                    for comment in valid_comments:
+                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
+                    story.append(Spacer(1, 20))
+        
+        # Suggestions for Facilitator Improvement
+        if 'Q14' in analysis['responses']:
+            q14_data = analysis['responses']['Q14']
+            if q14_data['type'] == 'text' and 'responses' in q14_data:
+                comments = q14_data['responses']
+                valid_comments = [c for c in comments[:10] if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']]
+                if valid_comments:
+                    story.append(Paragraph("Suggestions for Facilitator Improvement", self.styles['CustomHeading']))
+                    for comment in valid_comments:
+                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
+                    story.append(Spacer(1, 20))
+        
+        # Application of Learned Skills
+        if 'Q15' in analysis['responses']:
+            q15_data = analysis['responses']['Q15']
+            if q15_data['type'] == 'text' and 'responses' in q15_data:
+                comments = q15_data['responses']
+                valid_comments = [c for c in comments[:10] if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']]
+                if valid_comments:
+                    story.append(Paragraph("Application of Learned Skills", self.styles['CustomHeading']))
+                    for comment in valid_comments:
+                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
+                    story.append(Spacer(1, 20))
+        
+        # Additional Demographics
+        story.append(Paragraph("Additional Demographics", self.styles['CustomHeading']))
+        
+        # Job title and industry
+        if 'Q18' in analysis['responses']:
+            story.append(Paragraph("Job Title and Industry", self.styles['CustomSubHeading']))
+            q18_data = analysis['responses']['Q18']
+            if q18_data['type'] == 'text' and 'responses' in q18_data:
+                # Show unique job titles/industries
+                job_titles = [j for j in q18_data['responses'] if j.strip() and j.lower() not in ['na', 'n/a', 'none', '']]
+                unique_jobs = list(set(job_titles))[:10]  # Show up to 10 unique entries
+                for job in unique_jobs:
+                    story.append(Paragraph(f"• {job}", self.styles['BulletPoint']))
+            elif q18_data['type'] == 'categorical':
+                job_table = self.create_vertical_table_from_data(q18_data, 'categorical')
+                story.append(job_table)
+            story.append(Spacer(1, 12))
+        
+        # Years of work experience
+        if 'Q19' in analysis['responses']:
+            story.append(Paragraph("Years of Work Experience", self.styles['CustomSubHeading']))
+            experience_table = self.create_vertical_table_from_data(analysis['responses']['Q19'], 'categorical')
+            story.append(experience_table)
+            story.append(Spacer(1, 12))
+        
+        # Motivations for completing course
+        if 'Q20' in analysis['responses']:
+            story.append(Paragraph("Motivations for Completing Course", self.styles['CustomSubHeading']))
+            motivation_table = self.create_vertical_table_from_data(analysis['responses']['Q20'], 'categorical')
+            story.append(motivation_table)
+            story.append(Spacer(1, 12))
+        
+        # UBC affiliation
+        if 'Q22' in analysis['responses']:
+            story.append(Paragraph("UBC Affiliation", self.styles['CustomSubHeading']))
+            affiliation_table = self.create_vertical_table_from_data(analysis['responses']['Q22'], 'categorical')
+            story.append(affiliation_table)
+            story.append(Spacer(1, 12))
+        
+        # Open to providing testimonial
+        if 'Q24' in analysis['responses']:
+            story.append(Paragraph("Open to Providing Testimonial", self.styles['CustomSubHeading']))
+            testimonial_table = self.create_vertical_table_from_data(analysis['responses']['Q24'], 'categorical')
+            story.append(testimonial_table)
             story.append(Spacer(1, 12))
         
         
