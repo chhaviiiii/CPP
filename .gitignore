@@ -48,9 +48,16 @@ instance/
 uploads/
 results/
 facilitator_pdf_reports/
+analysis_pdf_reports/
+course_section_analysis_reports/
+instructor_section_reports/
 
-# Test files
-test_data.csv
+# Survey data — never commit real Qualtrics exports
+data/
+*.csv
+
+# Generated PDFs
+*.pdf
 
 # Logs
 *.log
