@@ -69,7 +69,7 @@ def login():
     if request.method == 'POST':
         if request.form.get('password') == APP_PASSWORD:
             session['authenticated'] = True
-            return redirect(url_for('index'))
+            return redirect('/')
         flash('Incorrect password.')
     return render_template('login.html')
 
@@ -77,13 +77,18 @@ def login():
 @app.route('/logout')
 def logout():
     session.clear()
-    return redirect(url_for('login'))
+    return redirect('/')
 
 
 # ── Health check ──────────────────────────────────────────────────────────────
 @app.route('/health')
 def health():
     return 'ok', 200
+
+
+@app.before_request
+def log_every_request():
+    log.info('→ %s %s', request.method, request.path)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -119,8 +124,9 @@ def safe_session_path(sid, filename=None):
 
 # ── Routes ────────────────────────────────────────────────────────────────────
 @app.route('/')
-@login_required
 def index():
+    if APP_PASSWORD and not session.get('authenticated'):
+        return render_template('login.html')
     return render_template('index.html')
 
 
@@ -129,21 +135,21 @@ def index():
 def upload_file():
     if 'file' not in request.files:
         flash('No file selected.')
-        return redirect(url_for('index'))
+        return redirect('/')
 
     file = request.files['file']
     if not file or file.filename == '':
         flash('No file selected.')
-        return redirect(url_for('index'))
+        return redirect('/')
 
     if not allowed_file(file.filename):
         flash('Please upload a CSV file.')
-        return redirect(url_for('index'))
+        return redirect('/')
 
     analysis_type = request.form.get('analysis_type', '')
     if analysis_type not in VALID_ANALYSIS_TYPES:
         flash('Invalid analysis type selected.')
-        return redirect(url_for('index'))
+        return redirect('/')
 
     try:
         clear_all_sessions()
@@ -175,7 +181,7 @@ def upload_file():
         pdf_files = sorted(f for f in os.listdir(session_folder) if f.endswith('.pdf'))
         if not pdf_files:
             flash('No reports were generated. Please check your CSV file format.')
-            return redirect(url_for('index'))
+            return redirect('/')
 
         log.info('Generated %d PDFs for session %s', len(pdf_files), sid)
         return render_template('results.html',
@@ -187,7 +193,7 @@ def upload_file():
     except Exception as e:
         log.error('Upload failed:\n%s', traceback.format_exc())
         flash(f'Error processing file: {str(e)}')
-        return redirect(url_for('index'))
+        return redirect('/')
 
 
 @app.route('/download/<sid>/<filename>')
@@ -195,11 +201,11 @@ def upload_file():
 def download_file(sid, filename):
     if not valid_session_id(sid):
         flash('Invalid request.')
-        return redirect(url_for('index'))
+        return redirect('/')
     file_path = safe_session_path(sid, filename)
     if not file_path or not os.path.isfile(file_path):
         flash('File not found.')
-        return redirect(url_for('index'))
+        return redirect('/')
     return send_file(file_path, as_attachment=True)
 
 
@@ -208,15 +214,15 @@ def download_file(sid, filename):
 def download_all(sid):
     if not valid_session_id(sid):
         flash('Invalid request.')
-        return redirect(url_for('index'))
+        return redirect('/')
     session_folder = safe_session_path(sid)
     if not session_folder or not os.path.isdir(session_folder):
         flash('Results not found.')
-        return redirect(url_for('index'))
+        return redirect('/')
     pdf_files = sorted(f for f in os.listdir(session_folder) if f.endswith('.pdf'))
     if not pdf_files:
         flash('No reports found.')
-        return redirect(url_for('index'))
+        return redirect('/')
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
