@@ -13,16 +13,20 @@ from werkzeug.utils import secure_filename
 from survey_analyzer import SurveyAnalysisPDFSystem
 from comprehensive_course_section_analysis import ComprehensiveCourseSectionAnalysis
 
-logging.basicConfig(level=logging.DEBUG)
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger(__name__)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+# Mark cookies secure when running on Railway (HTTPS); allow plain HTTP locally
+app.config['SESSION_COOKIE_SECURE'] = os.environ.get('RAILWAY_ENVIRONMENT') is not None
 
-# All file I/O goes to /tmp so it works on Railway's ephemeral filesystem
-TMP             = '/tmp'
-UPLOAD_FOLDER   = os.path.join(TMP, 'ci_uploads')
-RESULTS_FOLDER  = os.path.join(TMP, 'ci_results')
+TMP            = '/tmp'
+UPLOAD_FOLDER  = os.path.join(TMP, 'ci_uploads')
+RESULTS_FOLDER = os.path.join(TMP, 'ci_results')
 
 ALLOWED_EXTENSIONS   = {'csv'}
 VALID_ANALYSIS_TYPES = {'instructor_section_reports', 'course_section_analysis_report'}
@@ -32,9 +36,10 @@ _UUID_RE = re.compile(
 
 os.makedirs(UPLOAD_FOLDER,  exist_ok=True)
 os.makedirs(RESULTS_FOLDER, exist_ok=True)
+log.info('Startup — upload=%s  results=%s', UPLOAD_FOLDER, RESULTS_FOLDER)
 
 
-# ── Security headers ─────────────────────────────────────────────────────────
+# ── Security headers ──────────────────────────────────────────────────────────
 @app.after_request
 def set_security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
@@ -73,7 +78,7 @@ def logout():
     return redirect(url_for('login'))
 
 
-# ── Health check (Railway uses this to verify the app is up) ─────────────────
+# ── Health check ──────────────────────────────────────────────────────────────
 @app.route('/health')
 def health():
     return 'ok', 200
@@ -148,17 +153,18 @@ def upload_file():
         filename  = secure_filename(file.filename)
         file_path = os.path.join(UPLOAD_FOLDER, filename)
         file.save(file_path)
+        log.info('Processing %s as %s', filename, analysis_type)
 
         if analysis_type == 'instructor_section_reports':
             output_dir = os.path.join(TMP, 'analysis_pdf_reports')
             analyzer = SurveyAnalysisPDFSystem(file_path, 'facilitator')
-            analyzer.output_dir = output_dir          # override to absolute /tmp path
+            analyzer.output_dir = output_dir
             analyzer.generate_all_pdf_reports()
             move_pdfs(output_dir, session_folder)
         else:
             output_dir = os.path.join(TMP, 'course_section_analysis_reports')
             analyzer = ComprehensiveCourseSectionAnalysis([file_path], filter_sections=None)
-            analyzer.base_output_dir = output_dir     # override to absolute /tmp path
+            analyzer.base_output_dir = output_dir
             analyzer.generate_all_section_reports()
             move_pdfs(output_dir, session_folder)
 
@@ -169,6 +175,7 @@ def upload_file():
             flash('No reports were generated. Please check your CSV file format.')
             return redirect(url_for('index'))
 
+        log.info('Generated %d PDFs for session %s', len(pdf_files), sid)
         return render_template('results.html',
                                session_id=sid,
                                pdf_files=pdf_files,
@@ -176,7 +183,7 @@ def upload_file():
                                analysis_type=analysis_type)
 
     except Exception as e:
-        logging.error('Upload failed: %s\n%s', str(e), traceback.format_exc())
+        log.error('Upload failed:\n%s', traceback.format_exc())
         flash(f'Error processing file: {str(e)}')
         return redirect(url_for('index'))
 
