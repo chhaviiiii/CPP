@@ -6,22 +6,21 @@ import io
 import re
 import uuid
 import secrets
+from functools import wraps
 from werkzeug.utils import secure_filename
 from survey_analyzer import SurveyAnalysisPDFSystem
 from comprehensive_course_section_analysis import ComprehensiveCourseSectionAnalysis
 
 app = Flask(__name__)
-
-# Secret key — generated fresh each boot if not set via env
 app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
-app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB limit
+app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB
 
-# Use /tmp on Railway (ephemeral cloud fs); falls back to local folders
-BASE_TMP    = os.environ.get('TMPDIR', '/tmp')
-UPLOAD_FOLDER  = os.path.join(BASE_TMP, 'ci_uploads')
-RESULTS_FOLDER = os.path.join(BASE_TMP, 'ci_results')
+# All file I/O goes to /tmp so it works on Railway's ephemeral filesystem
+TMP             = '/tmp'
+UPLOAD_FOLDER   = os.path.join(TMP, 'ci_uploads')
+RESULTS_FOLDER  = os.path.join(TMP, 'ci_results')
 
-ALLOWED_EXTENSIONS  = {'csv'}
+ALLOWED_EXTENSIONS   = {'csv'}
 VALID_ANALYSIS_TYPES = {'instructor_section_reports', 'course_section_analysis_report'}
 _UUID_RE = re.compile(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', re.I
@@ -31,22 +30,21 @@ os.makedirs(UPLOAD_FOLDER,  exist_ok=True)
 os.makedirs(RESULTS_FOLDER, exist_ok=True)
 
 
-# ── Security headers ────────────────────────────────────────────────────────
+# ── Security headers ─────────────────────────────────────────────────────────
 @app.after_request
 def set_security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
-    response.headers['X-Frame-Options']         = 'DENY'
-    response.headers['X-XSS-Protection']        = '1; mode=block'
-    response.headers['Referrer-Policy']         = 'no-referrer'
-    response.headers['Cache-Control']           = 'no-store'
+    response.headers['X-Frame-Options']        = 'DENY'
+    response.headers['X-XSS-Protection']       = '1; mode=block'
+    response.headers['Referrer-Policy']        = 'no-referrer'
+    response.headers['Cache-Control']          = 'no-store'
     return response
 
 
-# ── Password gate ────────────────────────────────────────────────────────────
+# ── Password gate ─────────────────────────────────────────────────────────────
 APP_PASSWORD = os.environ.get('APP_PASSWORD', '')
 
 def login_required(f):
-    from functools import wraps
     @wraps(f)
     def decorated(*args, **kwargs):
         if APP_PASSWORD and not session.get('authenticated'):
@@ -71,20 +69,23 @@ def logout():
     return redirect(url_for('login'))
 
 
-# ── Helpers ──────────────────────────────────────────────────────────────────
+# ── Health check (Railway uses this to verify the app is up) ─────────────────
+@app.route('/health')
+def health():
+    return 'ok', 200
+
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
-
 def valid_session_id(sid):
     return bool(_UUID_RE.match(sid))
-
 
 def clear_all_sessions():
     for folder in (RESULTS_FOLDER, UPLOAD_FOLDER):
         shutil.rmtree(folder, ignore_errors=True)
         os.makedirs(folder, exist_ok=True)
-
 
 def move_pdfs(source_folder, dest_folder):
     if not os.path.exists(source_folder):
@@ -94,7 +95,6 @@ def move_pdfs(source_folder, dest_folder):
             if name.endswith('.pdf'):
                 shutil.move(os.path.join(root, name), os.path.join(dest_folder, name))
     shutil.rmtree(source_folder, ignore_errors=True)
-
 
 def safe_session_path(sid, filename=None):
     base = os.path.realpath(os.path.join(RESULTS_FOLDER, sid))
@@ -106,7 +106,7 @@ def safe_session_path(sid, filename=None):
     return base
 
 
-# ── Routes ───────────────────────────────────────────────────────────────────
+# ── Routes ────────────────────────────────────────────────────────────────────
 @app.route('/')
 @login_required
 def index():
@@ -145,16 +145,18 @@ def upload_file():
         file_path = os.path.join(UPLOAD_FOLDER, filename)
         file.save(file_path)
 
-        # Run the selected analysis
-        os.chdir(BASE_TMP)   # output folders land in /tmp, not the app dir
         if analysis_type == 'instructor_section_reports':
+            output_dir = os.path.join(TMP, 'analysis_pdf_reports')
             analyzer = SurveyAnalysisPDFSystem(file_path, 'facilitator')
+            analyzer.output_dir = output_dir          # override to absolute /tmp path
             analyzer.generate_all_pdf_reports()
-            move_pdfs(os.path.join(BASE_TMP, 'analysis_pdf_reports'), session_folder)
+            move_pdfs(output_dir, session_folder)
         else:
+            output_dir = os.path.join(TMP, 'course_section_analysis_reports')
             analyzer = ComprehensiveCourseSectionAnalysis([file_path], filter_sections=None)
+            analyzer.base_output_dir = output_dir     # override to absolute /tmp path
             analyzer.generate_all_section_reports()
-            move_pdfs(os.path.join(BASE_TMP, 'course_section_analysis_reports'), session_folder)
+            move_pdfs(output_dir, session_folder)
 
         os.remove(file_path)
 
