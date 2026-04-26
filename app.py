@@ -6,10 +6,14 @@ import io
 import re
 import uuid
 import secrets
+import logging
+import traceback
 from functools import wraps
 from werkzeug.utils import secure_filename
 from survey_analyzer import SurveyAnalysisPDFSystem
 from comprehensive_course_section_analysis import ComprehensiveCourseSectionAnalysis
+
+logging.basicConfig(level=logging.DEBUG)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
@@ -172,6 +176,7 @@ def upload_file():
                                analysis_type=analysis_type)
 
     except Exception as e:
+        logging.error('Upload failed: %s\n%s', str(e), traceback.format_exc())
         flash(f'Error processing file: {str(e)}')
         return redirect(url_for('index'))
 

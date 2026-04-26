@@ -1,0 +1,12 @@
+data/
+results/
+uploads/
+__pycache__/
+*.pyc
+*.pyo
+*.csv
+*.pdf
+.git/
+.claude/
+*.sh
+test_data.csv
