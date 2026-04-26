@@ -85,6 +85,10 @@ def logout():
 def health():
     return 'ok', 200
 
+@app.route('/test')
+def test():
+    return 'app is running', 200
+
 
 @app.before_request
 def log_every_request():
