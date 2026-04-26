@@ -1,62 +1,92 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, send_file
+from flask import Flask, render_template, request, redirect, url_for, flash, send_file, session
 import os
 import shutil
 import zipfile
 import io
 import re
 import uuid
+import secrets
 from werkzeug.utils import secure_filename
 from survey_analyzer import SurveyAnalysisPDFSystem
 from comprehensive_course_section_analysis import ComprehensiveCourseSectionAnalysis
 
 app = Flask(__name__)
 
-# Secret key must be set via environment variable — no insecure fallback
-_secret = os.environ.get('SECRET_KEY')
-if not _secret:
-    import secrets
-    _secret = secrets.token_hex(32)
-app.secret_key = _secret
-
+# Secret key — generated fresh each boot if not set via env
+app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB limit
 
-# Security headers applied to every response
-@app.after_request
-def set_security_headers(response):
-    response.headers['X-Content-Type-Options'] = 'nosniff'
-    response.headers['X-Frame-Options'] = 'DENY'
-    response.headers['X-XSS-Protection'] = '1; mode=block'
-    response.headers['Referrer-Policy'] = 'no-referrer'
-    response.headers['Cache-Control'] = 'no-store'
-    return response
+# Use /tmp on Railway (ephemeral cloud fs); falls back to local folders
+BASE_TMP    = os.environ.get('TMPDIR', '/tmp')
+UPLOAD_FOLDER  = os.path.join(BASE_TMP, 'ci_uploads')
+RESULTS_FOLDER = os.path.join(BASE_TMP, 'ci_results')
 
-UPLOAD_FOLDER = 'uploads'
-RESULTS_FOLDER = 'results'
-ALLOWED_EXTENSIONS = {'csv'}
+ALLOWED_EXTENSIONS  = {'csv'}
 VALID_ANALYSIS_TYPES = {'instructor_section_reports', 'course_section_analysis_report'}
-_UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', re.I)
+_UUID_RE = re.compile(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', re.I
+)
 
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+os.makedirs(UPLOAD_FOLDER,  exist_ok=True)
 os.makedirs(RESULTS_FOLDER, exist_ok=True)
 
 
+# ── Security headers ────────────────────────────────────────────────────────
+@app.after_request
+def set_security_headers(response):
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options']         = 'DENY'
+    response.headers['X-XSS-Protection']        = '1; mode=block'
+    response.headers['Referrer-Policy']         = 'no-referrer'
+    response.headers['Cache-Control']           = 'no-store'
+    return response
+
+
+# ── Password gate ────────────────────────────────────────────────────────────
+APP_PASSWORD = os.environ.get('APP_PASSWORD', '')
+
+def login_required(f):
+    from functools import wraps
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if APP_PASSWORD and not session.get('authenticated'):
+            return redirect(url_for('login'))
+        return f(*args, **kwargs)
+    return decorated
+
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    if request.method == 'POST':
+        if request.form.get('password') == APP_PASSWORD:
+            session['authenticated'] = True
+            return redirect(url_for('index'))
+        flash('Incorrect password.')
+    return render_template('login.html')
+
+
+@app.route('/logout')
+def logout():
+    session.clear()
+    return redirect(url_for('login'))
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
-def valid_session_id(session_id):
-    return bool(_UUID_RE.match(session_id))
+def valid_session_id(sid):
+    return bool(_UUID_RE.match(sid))
 
 
 def clear_all_sessions():
-    """Wipe all previous sessions — each run is fresh."""
     for folder in (RESULTS_FOLDER, UPLOAD_FOLDER):
         shutil.rmtree(folder, ignore_errors=True)
         os.makedirs(folder, exist_ok=True)
 
 
 def move_pdfs(source_folder, dest_folder):
-    """Walk source_folder, move every PDF to dest_folder, then remove source."""
     if not os.path.exists(source_folder):
         return
     for root, _, files in os.walk(source_folder):
@@ -66,12 +96,25 @@ def move_pdfs(source_folder, dest_folder):
     shutil.rmtree(source_folder, ignore_errors=True)
 
 
+def safe_session_path(sid, filename=None):
+    base = os.path.realpath(os.path.join(RESULTS_FOLDER, sid))
+    if filename:
+        target = os.path.realpath(os.path.join(base, secure_filename(filename)))
+        if not target.startswith(base + os.sep):
+            return None
+        return target
+    return base
+
+
+# ── Routes ───────────────────────────────────────────────────────────────────
 @app.route('/')
+@login_required
 def index():
     return render_template('index.html')
 
 
 @app.route('/upload', methods=['POST'])
+@login_required
 def upload_file():
     if 'file' not in request.files:
         flash('No file selected.')
@@ -94,33 +137,34 @@ def upload_file():
     try:
         clear_all_sessions()
 
-        session_id = str(uuid.uuid4())
-        session_folder = os.path.join(RESULTS_FOLDER, session_id)
+        sid = str(uuid.uuid4())
+        session_folder = os.path.join(RESULTS_FOLDER, sid)
         os.makedirs(session_folder, exist_ok=True)
 
-        filename = secure_filename(file.filename)
+        filename  = secure_filename(file.filename)
         file_path = os.path.join(UPLOAD_FOLDER, filename)
         file.save(file_path)
 
+        # Run the selected analysis
+        os.chdir(BASE_TMP)   # output folders land in /tmp, not the app dir
         if analysis_type == 'instructor_section_reports':
             analyzer = SurveyAnalysisPDFSystem(file_path, 'facilitator')
             analyzer.generate_all_pdf_reports()
-            move_pdfs('analysis_pdf_reports', session_folder)
+            move_pdfs(os.path.join(BASE_TMP, 'analysis_pdf_reports'), session_folder)
         else:
             analyzer = ComprehensiveCourseSectionAnalysis([file_path], filter_sections=None)
             analyzer.generate_all_section_reports()
-            move_pdfs('course_section_analysis_reports', session_folder)
+            move_pdfs(os.path.join(BASE_TMP, 'course_section_analysis_reports'), session_folder)
 
         os.remove(file_path)
 
         pdf_files = sorted(f for f in os.listdir(session_folder) if f.endswith('.pdf'))
-
         if not pdf_files:
             flash('No reports were generated. Please check your CSV file format.')
             return redirect(url_for('index'))
 
         return render_template('results.html',
-                               session_id=session_id,
+                               session_id=sid,
                                pdf_files=pdf_files,
                                total_files=len(pdf_files),
                                analysis_type=analysis_type)
@@ -130,42 +174,29 @@ def upload_file():
         return redirect(url_for('index'))
 
 
-def safe_session_path(session_id, filename=None):
-    """Return an absolute path inside the session folder, or None if it would escape."""
-    base = os.path.realpath(os.path.join(RESULTS_FOLDER, session_id))
-    if filename:
-        target = os.path.realpath(os.path.join(base, secure_filename(filename)))
-        if not target.startswith(base + os.sep):
-            return None
-        return target
-    return base
-
-
-@app.route('/download/<session_id>/<filename>')
-def download_file(session_id, filename):
-    if not valid_session_id(session_id):
+@app.route('/download/<sid>/<filename>')
+@login_required
+def download_file(sid, filename):
+    if not valid_session_id(sid):
         flash('Invalid request.')
         return redirect(url_for('index'))
-
-    file_path = safe_session_path(session_id, filename)
+    file_path = safe_session_path(sid, filename)
     if not file_path or not os.path.isfile(file_path):
         flash('File not found.')
         return redirect(url_for('index'))
-
     return send_file(file_path, as_attachment=True)
 
 
-@app.route('/download-all/<session_id>')
-def download_all(session_id):
-    if not valid_session_id(session_id):
+@app.route('/download-all/<sid>')
+@login_required
+def download_all(sid):
+    if not valid_session_id(sid):
         flash('Invalid request.')
         return redirect(url_for('index'))
-
-    session_folder = safe_session_path(session_id)
+    session_folder = safe_session_path(sid)
     if not session_folder or not os.path.isdir(session_folder):
         flash('Results not found.')
         return redirect(url_for('index'))
-
     pdf_files = sorted(f for f in os.listdir(session_folder) if f.endswith('.pdf'))
     if not pdf_files:
         flash('No reports found.')
@@ -176,7 +207,6 @@ def download_all(session_id):
         for name in pdf_files:
             zf.write(os.path.join(session_folder, name), name)
     buf.seek(0)
-
     return send_file(buf,
                      as_attachment=True,
                      download_name='CourseInsights_Reports.zip',
