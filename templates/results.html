@@ -5,40 +5,35 @@
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-lg-10">
-        <!-- Success Header -->
+
+        <!-- Header -->
         <div class="text-center mb-5">
             <div class="feature-icon mx-auto mb-3">
                 <i class="fas fa-check-circle"></i>
             </div>
-            <h1 class="display-4 fw-bold text-dark mb-3">
-                Analysis Complete!
-            </h1>
+            <h1 class="display-4 fw-bold text-dark mb-3">Analysis Complete!</h1>
             <p class="lead text-muted">
-                Your survey data has been successfully processed
+                {% if analysis_type == 'instructor_section_reports' %}
+                    Instructor Section Reports
+                {% else %}
+                    Course Section Analysis Report
+                {% endif %}
+                &mdash; {{ total_files }} PDF{{ 's' if total_files != 1 }} generated
             </p>
         </div>
 
-        <!-- Main Results Card -->
+        <!-- Reports Card -->
         <div class="card shadow-lg results-card">
             <div class="card-header">
                 <h2 class="card-title mb-0 text-center">
-                    <i class="fas fa-trophy me-2"></i>
+                    <i class="fas fa-file-pdf me-2"></i>
                     Generated Reports
                 </h2>
             </div>
             <div class="card-body">
-                <div class="alert alert-success">
-                    <div class="d-flex align-items-center">
-                        <div class="feature-icon me-3" style="width: 50px; height: 50px; font-size: 1.2rem;">
-                            <i class="fas fa-magic"></i>
-                        </div>
-                        <div>
-                            <strong>Success!</strong> Your survey data has been analyzed and <strong>{{ total_files }} PDF reports</strong> have been generated.
-                        </div>
-                    </div>
-                </div>
 
                 <div class="row">
+                    <!-- File list -->
                     <div class="col-lg-8">
                         <h4 class="mb-4">
                             <i class="fas fa-file-pdf text-danger me-2"></i>
@@ -46,41 +41,38 @@
                         </h4>
                         <div class="row">
                             {% for pdf_file in pdf_files %}
-                                <div class="col-md-6 mb-3">
-                                    <div class="download-item">
-                                        <div class="d-flex align-items-center mb-2">
-                                            <div class="feature-icon me-3" style="width: 40px; height: 40px; font-size: 1rem;">
-                                                <i class="fas fa-file-pdf"></i>
-                                            </div>
-                                            <div class="flex-grow-1">
-                                                <h6 class="mb-1">
-                                                    {% if 'Overall_Summary' in pdf_file %}
-                                                        Overall Summary Report
-                                                    {% elif analysis_type == 'comprehensive_section' %}
-                                                        {{ pdf_file.replace('.pdf', '').replace('_', ' ').replace('Section', 'Section ') }}
-                                                    {% elif analysis_type == 'course_number' %}
-                                                        {{ pdf_file.replace('.pdf', '').replace('_', ' ').replace(' - ', ' - ') }}
-                                                    {% else %}
-                                                        {{ pdf_file.replace('_Analysis.pdf', '').replace('_', ' ').replace('Course', ' Course ').replace('Sec', ' Sec ').replace('Code', ' Code ').replace('Start', ' Start ').replace('End', ' End ') }}
-                                                    {% endif %}
-                                                </h6>
-                                                {% if 'Overall_Summary' in pdf_file %}
-                                                    <span class="badge bg-primary">Summary Report</span>
-                                                {% else %}
-                                                    <span class="badge bg-success">Course Report</span>
-                                                {% endif %}
-                                            </div>
+                            <div class="col-md-6 mb-3">
+                                <div class="download-item">
+                                    <div class="d-flex align-items-center mb-2">
+                                        <div class="feature-icon me-3" style="width:40px;height:40px;font-size:1rem;">
+                                            <i class="fas fa-file-pdf"></i>
                                         </div>
-                                        <a href="{{ url_for('download_file', session_id=session_id, filename=pdf_file) }}" 
-                                           class="btn btn-primary btn-sm w-100">
-                                            <i class="fas fa-download me-1"></i>
-                                            Download
-                                        </a>
+                                        <div class="flex-grow-1">
+                                            <h6 class="mb-1">
+                                                {% if 'Overall_Summary' in pdf_file %}
+                                                    Overall Summary Report
+                                                {% else %}
+                                                    {{ pdf_file.replace('.pdf', '').replace('_', ' ') }}
+                                                {% endif %}
+                                            </h6>
+                                            {% if 'Overall_Summary' in pdf_file %}
+                                                <span class="badge bg-primary">Summary</span>
+                                            {% else %}
+                                                <span class="badge bg-success">Report</span>
+                                            {% endif %}
+                                        </div>
                                     </div>
+                                    <a href="{{ url_for('download_file', session_id=session_id, filename=pdf_file) }}"
+                                       class="btn btn-primary btn-sm w-100">
+                                        <i class="fas fa-download me-1"></i>Download
+                                    </a>
                                 </div>
+                            </div>
                             {% endfor %}
                         </div>
                     </div>
+
+                    <!-- Report contents sidebar -->
                     <div class="col-lg-4">
                         <div class="card bg-light h-100">
                             <div class="card-body text-center">
@@ -88,94 +80,24 @@
                                     <i class="fas fa-list-alt"></i>
                                 </div>
                                 <h5 class="card-title">Report Contents</h5>
-                                {% if analysis_type == 'comprehensive_section' %}
-                                <ul class="list-unstyled">
-                                    <li class="mb-2">
-                                        <i class="fas fa-chart-line text-primary me-2"></i>
-                                        Executive Summary
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-graduation-cap text-primary me-2"></i>
-                                        Section Overview
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-user-tie text-primary me-2"></i>
-                                        Instructor Performance Analysis
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-comments text-primary me-2"></i>
-                                        Course Evaluation Analysis
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-cogs text-primary me-2"></i>
-                                        Course Components Analysis
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-users text-primary me-2"></i>
-                                        Demographics & Course Information
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-star text-primary me-2"></i>
-                                        Detailed Section Insights
-                                    </li>
-                                </ul>
-                                {% elif analysis_type == 'course_number' %}
-                                <ul class="list-unstyled">
-                                    <li class="mb-2">
-                                        <i class="fas fa-chart-line text-primary me-2"></i>
-                                        Executive Summary
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-graduation-cap text-primary me-2"></i>
-                                        Course Overview
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-user-tie text-primary me-2"></i>
-                                        Instructor Performance
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-comments text-primary me-2"></i>
-                                        Course Comments
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-cogs text-primary me-2"></i>
-                                        Course Components
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-users text-primary me-2"></i>
-                                        Student Demographics
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-star text-primary me-2"></i>
-                                        Key Strengths & Improvements
-                                    </li>
+                                {% if analysis_type == 'instructor_section_reports' %}
+                                <ul class="list-unstyled text-start">
+                                    <li class="mb-2"><i class="fas fa-chart-line text-primary me-2"></i>Facilitator Performance</li>
+                                    <li class="mb-2"><i class="fas fa-graduation-cap text-primary me-2"></i>Course Evaluation</li>
+                                    <li class="mb-2"><i class="fas fa-comments text-primary me-2"></i>Student Comments</li>
+                                    <li class="mb-2"><i class="fas fa-users text-primary me-2"></i>Demographics</li>
+                                    <li class="mb-2"><i class="fas fa-star text-primary me-2"></i>Testimonials</li>
+                                    <li class="mb-2"><i class="fas fa-trophy text-primary me-2"></i>Key Metrics</li>
                                 </ul>
                                 {% else %}
-                                <ul class="list-unstyled">
-                                    <li class="mb-2">
-                                        <i class="fas fa-chart-line text-primary me-2"></i>
-                                        Facilitator Performance
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-graduation-cap text-primary me-2"></i>
-                                        Course Evaluation
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-comments text-primary me-2"></i>
-                                        Student Comments
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-users text-primary me-2"></i>
-                                        Demographics
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-star text-primary me-2"></i>
-                                        Testimonials
-                                    </li>
-                                    <li class="mb-2">
-                                        <i class="fas fa-trophy text-primary me-2"></i>
-                                        Key Metrics
-                                    </li>
+                                <ul class="list-unstyled text-start">
+                                    <li class="mb-2"><i class="fas fa-chart-line text-primary me-2"></i>Executive Summary</li>
+                                    <li class="mb-2"><i class="fas fa-graduation-cap text-primary me-2"></i>Section Overview</li>
+                                    <li class="mb-2"><i class="fas fa-user-tie text-primary me-2"></i>Instructor Performance</li>
+                                    <li class="mb-2"><i class="fas fa-comments text-primary me-2"></i>Course Evaluation</li>
+                                    <li class="mb-2"><i class="fas fa-cogs text-primary me-2"></i>Course Components</li>
+                                    <li class="mb-2"><i class="fas fa-users text-primary me-2"></i>Demographics</li>
+                                    <li class="mb-2"><i class="fas fa-star text-primary me-2"></i>Section Insights</li>
                                 </ul>
                                 {% endif %}
                             </div>
@@ -188,42 +110,28 @@
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <a href="{{ url_for('index') }}" class="btn btn-primary btn-lg w-100">
-                                <i class="fas fa-upload me-2"></i>
-                                Analyze Another File
+                                <i class="fas fa-upload me-2"></i>Analyze Another File
                             </a>
                         </div>
                         <div class="col-md-6 mb-3">
-                            <button class="btn btn-success btn-lg w-100" onclick="downloadAll()">
-                                <i class="fas fa-download me-2"></i>
-                                Download All Reports
-                            </button>
+                            <a href="{{ url_for('download_all', session_id=session_id) }}"
+                               class="btn btn-success btn-lg w-100">
+                                <i class="fas fa-file-archive me-2"></i>Download All as ZIP
+                            </a>
                         </div>
                     </div>
                 </div>
 
-                <!-- Info Alert -->
-                <div class="mt-4">
-                    <div class="alert alert-info">
-                        <div class="d-flex align-items-center">
-                            <i class="fas fa-info-circle me-3"></i>
-                            <div>
-                                <strong>Note:</strong> These reports will be available for download for a limited time. Please save them to your device.
-                            </div>
-                        </div>
+                <div class="mt-3">
+                    <div class="alert alert-info mb-0">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Note:</strong> Reports are only available during this session. Download them before closing or starting a new analysis.
                     </div>
                 </div>
+
             </div>
         </div>
+
     </div>
 </div>
-
-<script>
-function downloadAll() {
-    {% for pdf_file in pdf_files %}
-        setTimeout(() => {
-            window.open("{{ url_for('download_file', session_id=session_id, filename=pdf_file) }}", "_blank");
-        }, {{ loop.index0 * 500 }});
-    {% endfor %}
-}
-</script>
 {% endblock %}
