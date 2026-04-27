@@ -119,7 +119,8 @@ def move_pdfs(source_folder, dest_folder):
 def safe_session_path(sid, filename=None):
     base = os.path.realpath(os.path.join(RESULTS_FOLDER, sid))
     if filename:
-        target = os.path.realpath(os.path.join(base, secure_filename(filename)))
+        # Keep the original generated filename (including spaces/symbols) but block traversal.
+        target = os.path.realpath(os.path.join(base, filename))
         if not target.startswith(base + os.sep):
             return None
         return target

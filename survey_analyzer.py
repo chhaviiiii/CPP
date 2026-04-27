@@ -276,6 +276,45 @@ class SurveyAnalysisPDFSystem:
                     if len(instructor_data) == 0:
                         self.df['Instructor'] = self.df['Q1']
                         print(f"✅ Mapped 'Q1' → 'Instructor' (contains instructor names)")
+
+        # Special handling for schedule exports (non-survey schema).
+        # This allows schedule sheets to run through Instructor Section Reports.
+        schedule_markers = {'Course Number & Section', 'Course Name', 'D1 Term Code'}
+        if schedule_markers.issubset(set(self.df.columns)):
+            print("📋 Detected schedule-style CSV; applying schedule column mapping...")
+
+            if 'CourseTitle' not in self.df.columns and 'Course Name' in self.df.columns:
+                self.df['CourseTitle'] = self.df['Course Name']
+                print("✅ Mapped 'Course Name' → 'CourseTitle'")
+
+            if 'CourseCode' not in self.df.columns and 'D1 Term Code' in self.df.columns:
+                self.df['CourseCode'] = self.df['D1 Term Code']
+                print("✅ Mapped 'D1 Term Code' → 'CourseCode'")
+
+            if 'StartDate' not in self.df.columns and 'Start Date' in self.df.columns:
+                self.df['StartDate'] = self.df['Start Date']
+                print("✅ Mapped 'Start Date' → 'StartDate'")
+
+            if 'EndDate' not in self.df.columns and 'End Date' in self.df.columns:
+                self.df['EndDate'] = self.df['End Date']
+                print("✅ Mapped 'End Date' → 'EndDate'")
+
+            # Parse "0100-011" into course and section fields expected by reporting.
+            if 'Course Number & Section' in self.df.columns:
+                split_vals = self.df['Course Number & Section'].astype(str).str.extract(
+                    r'^\s*([0-9A-Za-z]+)\s*[-_ ]\s*([0-9A-Za-z]+)\s*$'
+                )
+                if 'CourseNumber' not in self.df.columns:
+                    self.df['CourseNumber'] = split_vals[0].fillna(self.df['Course Number & Section'])
+                    print("✅ Parsed 'Course Number & Section' → 'CourseNumber'")
+                if 'SectionNumber' not in self.df.columns:
+                    self.df['SectionNumber'] = split_vals[1].fillna('')
+                    print("✅ Parsed 'Course Number & Section' → 'SectionNumber'")
+
+            # No instructor exists in schedule files; use course title as grouping surrogate.
+            if 'Instructor' not in self.df.columns or self.df['Instructor'].dropna().empty:
+                self.df['Instructor'] = self.df.get('CourseTitle', self.df.get('Course Name', '')).astype(str)
+                print("✅ Created 'Instructor' from course title for schedule-based instructor reports")
     
     def map_survey_questions(self):
         """Map survey question columns to standard format"""

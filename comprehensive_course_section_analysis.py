@@ -108,6 +108,12 @@ class ComprehensiveCourseSectionAnalysis:
             alignment=TA_LEFT,
             textColor=colors.black
         ))
+
+    def _normalize_key(self, value):
+        """Normalize identifiers for robust matching across CSV type/format variations."""
+        if pd.isna(value):
+            return ''
+        return str(value).strip().replace('_', '').replace('-', '').replace(' ', '').lower()
     
     def get_question_mapping(self):
         """Get mapping of question codes to descriptions"""
@@ -187,6 +193,18 @@ class ComprehensiveCourseSectionAnalysis:
         if metadata_rows > 0:
             print(f"📋 Detected metadata rows: {metadata_rows}, removing...")
             self.df = self.df.iloc[metadata_rows:].reset_index(drop=True)
+
+        # Remove Qualtrics import/metadata rows that can still appear after header cleanup.
+        if 'ResponseId' in self.df.columns:
+            response_id_series = self.df['ResponseId'].astype(str).str.strip()
+            valid_mask = (
+                response_id_series.str.startswith('R_') |
+                response_id_series.str.startswith('SV_')
+            )
+            removed_metadata = int((~valid_mask).sum())
+            if removed_metadata > 0:
+                self.df = self.df[valid_mask].reset_index(drop=True)
+                print(f"🧹 Removed {removed_metadata} non-response metadata rows")
         
         # Standardize column names
         print("🔧 Standardizing column names...")
@@ -432,14 +450,40 @@ class ComprehensiveCourseSectionAnalysis:
         if self.filter_sections:
             print(f"🔍 Filtering for specific sections: {', '.join(self.filter_sections)}")
         
-        # Get all unique course-section combinations
-        course_section_combinations = self.df.groupby(['CourseNumber', 'CourseTitle', 'CourseSectionNumber']).size().reset_index(name='ResponseCount')
+        # Get all unique course-section combinations using normalized keys so numeric/string
+        # variations (e.g., 476 vs "0476") still map to the same section.
+        working_df = self.df.copy()
+        # Keep only rows with usable course identifiers.
+        required_cols = ['CourseNumber', 'CourseTitle', 'CourseSectionNumber']
+        working_df = working_df.dropna(subset=required_cols)
+        for c in required_cols:
+            working_df = working_df[working_df[c].astype(str).str.strip() != '']
+
+        working_df['__course_num_key'] = working_df['CourseNumber'].apply(self._normalize_key)
+        working_df['__section_key'] = working_df['CourseSectionNumber'].apply(self._normalize_key)
+        working_df['__course_title_label'] = working_df['CourseTitle'].astype(str).str.strip()
+        working_df['__course_num_label'] = working_df['CourseNumber'].astype(str).str.strip()
+        working_df['__section_label'] = working_df['CourseSectionNumber'].astype(str).str.strip()
+
+        course_section_combinations = working_df.groupby(
+            ['__course_num_key', '__course_title_label', '__section_key'],
+            dropna=False
+        ).agg(
+            CourseNumberLabel=('__course_num_label', 'first'),
+            SectionLabel=('__section_label', 'first')
+        ).reset_index()
+        course_section_combinations['ResponseCount'] = working_df.groupby(
+            ['__course_num_key', '__course_title_label', '__section_key'],
+            dropna=False
+        ).size().values
         
         # Organize by course
         for _, row in course_section_combinations.iterrows():
-            course_number = str(row['CourseNumber'])
-            course_title = str(row['CourseTitle'])
-            section_number = str(row['CourseSectionNumber'])
+            course_number = str(row['CourseNumberLabel'])
+            course_title = str(row['__course_title_label'])
+            section_number = str(row['SectionLabel'])
+            course_key_value = row['__course_num_key']
+            section_key_value = row['__section_key']
             response_count = row['ResponseCount']
             
             # Filter by specific sections if filter is provided
@@ -454,8 +498,8 @@ class ComprehensiveCourseSectionAnalysis:
                         break
                     
                     # Normalize both for comparison (remove spaces, handle dashes/hyphens)
-                    normalized_filter = filter_section.replace(' ', '').replace('-', '').replace('_', '').lower()
-                    normalized_section = section_number.replace(' ', '').replace('-', '').replace('_', '').lower()
+                    normalized_filter = self._normalize_key(filter_section)
+                    normalized_section = self._normalize_key(section_number)
                     
                     # Check if normalized versions match
                     if normalized_filter == normalized_section:
@@ -477,12 +521,14 @@ class ComprehensiveCourseSectionAnalysis:
                 self.course_sections[course_key] = {
                     'course_number': course_number,
                     'course_title': course_title,
+                    'course_key': course_key_value,
                     'sections': {}
                 }
             
             # Add section info
             self.course_sections[course_key]['sections'][section_number] = {
                 'section_number': section_number,
+                'section_key': section_key_value,
                 'response_count': response_count
             }
         
@@ -497,12 +543,14 @@ class ComprehensiveCourseSectionAnalysis:
             for section_num, section_info in course_info['sections'].items():
                 print(f"   Section {section_num}: {section_info['response_count']} responses")
     
-    def analyze_section_data(self, course_number, course_title, section_number):
+    def analyze_section_data(self, course_number, course_title, section_number, course_key=None, section_key=None):
         """Analyze data for a specific course section"""
-        # Filter data for this specific course section
+        # Filter data for this specific course section using normalized keys.
+        normalized_course = course_key if course_key is not None else self._normalize_key(course_number)
+        normalized_section = section_key if section_key is not None else self._normalize_key(section_number)
         section_data = self.df[
-            (self.df['CourseNumber'] == course_number) &
-            (self.df['CourseSectionNumber'] == section_number)
+            (self.df['CourseNumber'].apply(self._normalize_key) == normalized_course) &
+            (self.df['CourseSectionNumber'].apply(self._normalize_key) == normalized_section)
         ]
         
         if len(section_data) == 0:
@@ -1544,7 +1592,9 @@ class ComprehensiveCourseSectionAnalysis:
                 analysis = self.analyze_section_data(
                     course_info['course_number'], 
                     course_info['course_title'], 
-                    section_num
+                    section_num,
+                    course_info.get('course_key'),
+                    section_info.get('section_key')
                 )
                 
                 if analysis:
@@ -1580,7 +1630,7 @@ def main():
     print("=" * 60)
     
     # Process only the specific CSV file
-    csv_file = "data/Cyber Surveys 2025 - D1 test_December 4, 2025_15.07.csv"
+    csv_file = "data/Cyber Surveys 2025 - D1 test_January 8, 2026_11.18.csv"
     
     if not os.path.exists(csv_file):
         print(f"❌ CSV file not found: {csv_file}")
@@ -1588,26 +1638,8 @@ def main():
     
     print(f"📄 Processing CSV file: {csv_file}")
     
-    # Filter for specific sections only
-    filter_sections = [
-        '0476 - 001', '0476 - 002', '0476-003',
-        '0506-001', '0506-002',
-        '0400 - 003', '0400 - 004',
-        '0401 - 001', '0401 - 002', '0401 - 003',
-        '0399 - 002', '0399 - 003', '0399-004',
-        '0402 - 001', '0402-002',
-        '0160 - 006', '0160 - 007', '0160 - 008',
-        '0161 - 005', '0161 - 006', '0161 - 007', '0161-008',
-        '0508-001',
-        '0164 - 002',
-        '0162 - 004', '0162 - 005',
-        '0158 - 006', '0158 - 007',
-        '0434 - 002',
-        '0236 - 010', '0236 - 011',
-        '0235 - 010', '0235 - 011',
-        '0163 - 002', '0163-004',
-        '0165 - 001', '0165 - 002', '0165 - 005'
-    ]
+    # No filter - process all sections
+    filter_sections = None
     
     # Initialize and run analysis
     analyzer = ComprehensiveCourseSectionAnalysis(csv_file, filter_sections=filter_sections)
