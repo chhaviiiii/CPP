@@ -9,11 +9,10 @@
     <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+    <nav class="navbar navbar-expand-lg">
         <div class="container">
             <a class="navbar-brand" href="{{ url_for('index') }}">
-                <i class="fas fa-chart-bar me-2"></i>
-                CourseInsights
+                <i class="fas fa-chart-bar me-2"></i>CourseInsights
             </a>
             {% if session.get('authenticated') %}
             <a href="{{ url_for('logout') }}" class="btn btn-sm btn-outline-light ms-auto">
@@ -38,12 +37,9 @@
         {% block content %}{% endblock %}
     </main>
 
-    <footer class="bg-light mt-5 py-4">
+    <footer class="mt-5 py-3">
         <div class="container text-center">
-            <p class="text-muted mb-0">
-                <i class="fas fa-graduation-cap me-2"></i>
-                CourseInsights - Professional Course Analytics Platform
-            </p>
+            <p class="text-muted mb-0">CourseInsights — course analytics for UBC staff</p>
         </div>
     </footer>
 
