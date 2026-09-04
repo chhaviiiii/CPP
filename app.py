@@ -1,21 +1,25 @@
 from flask import Flask, render_template, request, redirect, url_for, flash, send_file, session
 import os
+import sys
 import shutil
+import time
 import zipfile
 import io
 import re
 import uuid
 import secrets
 import logging
-import traceback
 from functools import wraps
-from werkzeug.utils import secure_filename
 from werkzeug.middleware.proxy_fix import ProxyFix
 from survey_analyzer import SurveyAnalysisPDFSystem
 from comprehensive_course_section_analysis import ComprehensiveCourseSectionAnalysis
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=logging.WARNING)
 log = logging.getLogger(__name__)
+
+# Age (seconds) after which orphaned uploads/results in /tmp are swept on the
+# next request. Guards against files left behind by a crash or an abandoned session.
+MAX_FILE_AGE = int(os.environ.get('MAX_FILE_AGE_SECONDS', '3600'))
 
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
@@ -38,7 +42,6 @@ _UUID_RE = re.compile(
 
 os.makedirs(UPLOAD_FOLDER,  exist_ok=True)
 os.makedirs(RESULTS_FOLDER, exist_ok=True)
-log.info('Startup — upload=%s  results=%s', UPLOAD_FOLDER, RESULTS_FOLDER)
 
 
 # ── Security headers ──────────────────────────────────────────────────────────
@@ -49,6 +52,14 @@ def set_security_headers(response):
     response.headers['X-XSS-Protection']       = '1; mode=block'
     response.headers['Referrer-Policy']        = 'no-referrer'
     response.headers['Cache-Control']          = 'no-store'
+    response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+    # All assets are served from this origin; no inline scripts.
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'self'; script-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "font-src 'self'; img-src 'self' data:; base-uri 'none'; "
+        "form-action 'self'; frame-ancestors 'none'"
+    )
     return response
 
 
@@ -58,7 +69,11 @@ APP_PASSWORD = os.environ.get('APP_PASSWORD', '')
 def login_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
-        if APP_PASSWORD and not session.get('authenticated'):
+        # Fail closed: if no password is configured, deny access rather than
+        # serving the application unauthenticated.
+        if not APP_PASSWORD:
+            return 'Application is not configured for access.', 503
+        if not session.get('authenticated'):
             return redirect(url_for('login'))
         return f(*args, **kwargs)
     return decorated
@@ -67,7 +82,9 @@ def login_required(f):
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        if request.form.get('password') == APP_PASSWORD:
+        supplied = request.form.get('password', '')
+        if APP_PASSWORD and secrets.compare_digest(supplied, APP_PASSWORD):
+            session.clear()
             session['authenticated'] = True
             return redirect('/')
         flash('Incorrect password.')
@@ -85,19 +102,27 @@ def logout():
 def health():
     return 'ok', 200
 
-@app.route('/test')
-def test():
-    return 'app is running', 200
-
-
-@app.before_request
-def log_every_request():
-    log.info('→ %s %s', request.method, request.path)
-
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def sweep_stale_files():
+    """Remove uploads/results older than MAX_FILE_AGE (crash / abandoned-session cleanup)."""
+    cutoff = time.time() - MAX_FILE_AGE
+    for folder in (UPLOAD_FOLDER, RESULTS_FOLDER):
+        try:
+            for entry in os.scandir(folder):
+                try:
+                    if entry.stat().st_mtime < cutoff:
+                        if entry.is_dir():
+                            shutil.rmtree(entry.path, ignore_errors=True)
+                        else:
+                            os.remove(entry.path)
+                except OSError:
+                    pass
+        except OSError:
+            pass
 
 def valid_session_id(sid):
     return bool(_UUID_RE.match(sid))
@@ -130,7 +155,9 @@ def safe_session_path(sid, filename=None):
 # ── Routes ────────────────────────────────────────────────────────────────────
 @app.route('/')
 def index():
-    if APP_PASSWORD and not session.get('authenticated'):
+    if not APP_PASSWORD:
+        return 'Application is not configured for access.', 503
+    if not session.get('authenticated'):
         return render_template('login.html')
     return render_template('index.html')
 
@@ -156,6 +183,8 @@ def upload_file():
         flash('Invalid analysis type selected.')
         return redirect('/')
 
+    sweep_stale_files()
+    file_path = None
     try:
         clear_all_sessions()
 
@@ -163,10 +192,10 @@ def upload_file():
         session_folder = os.path.join(RESULTS_FOLDER, sid)
         os.makedirs(session_folder, exist_ok=True)
 
-        filename  = secure_filename(file.filename)
-        file_path = os.path.join(UPLOAD_FOLDER, filename)
+        # Store the upload under a random name so instructor/course names in the
+        # original filename are never written to disk or logs.
+        file_path = os.path.join(UPLOAD_FOLDER, sid + '.csv')
         file.save(file_path)
-        log.info('Processing %s as %s', filename, analysis_type)
 
         if analysis_type == 'instructor_section_reports':
             output_dir = os.path.join(TMP, 'analysis_pdf_reports')
@@ -181,24 +210,31 @@ def upload_file():
             analyzer.generate_all_section_reports()
             move_pdfs(output_dir, session_folder)
 
-        os.remove(file_path)
-
         pdf_files = sorted(f for f in os.listdir(session_folder) if f.endswith('.pdf'))
         if not pdf_files:
             flash('No reports were generated. Please check your CSV file format.')
             return redirect('/')
 
-        log.info('Generated %d PDFs for session %s', len(pdf_files), sid)
         return render_template('results.html',
                                session_id=sid,
                                pdf_files=pdf_files,
                                total_files=len(pdf_files),
                                analysis_type=analysis_type)
 
-    except Exception as e:
-        log.error('Upload failed:\n%s', traceback.format_exc())
-        flash(f'Error processing file: {str(e)}')
+    except Exception:
+        # Log the error type only — never the message or traceback, which can
+        # echo row-level survey data.
+        log.error('Upload processing failed (%s)', type(sys.exc_info()[1]).__name__)
+        flash('Error processing file. Please confirm the CSV is a Qualtrics '
+              'label export and try again.')
         return redirect('/')
+    finally:
+        # The raw CSV is removed as soon as processing ends, success or failure.
+        if file_path and os.path.exists(file_path):
+            try:
+                os.remove(file_path)
+            except OSError:
+                pass
 
 
 @app.route('/download/<sid>/<filename>')

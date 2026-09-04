@@ -4,24 +4,20 @@
 
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-lg-8">
+    <div class="col-lg-7">
 
         <!-- Hero -->
-        <div class="text-center mb-5">
-            <h1 class="display-4 fw-bold text-dark mb-3">
-                <i class="fas fa-chart-line me-3"></i>CourseInsights
-            </h1>
-            <p class="lead text-muted">
-                Upload your Qualtrics CSV export and generate professional PDF reports instantly.
+        <div class="mb-4">
+            <h1 class="display-4 mb-2">CourseInsights</h1>
+            <p class="lead text-muted mb-0">
+                Upload a Qualtrics CSV export and generate PDF evaluation reports.
             </p>
         </div>
 
         <!-- Upload Card -->
         <div class="card shadow-lg">
             <div class="card-header">
-                <h2 class="card-title mb-0 text-center">
-                    <i class="fas fa-cloud-upload-alt me-2"></i>Upload Survey Data
-                </h2>
+                <h2 class="card-title">Upload survey data</h2>
             </div>
             <div class="card-body">
                 <form action="{{ url_for('upload_file') }}" method="post" enctype="multipart/form-data" id="uploadForm">
@@ -29,53 +25,50 @@
                     <!-- Drop Zone -->
                     <div class="mb-4">
                         <div class="upload-area" id="uploadArea">
-                            <div class="feature-icon mx-auto mb-3" id="uploadIcon">
-                                <i class="fas fa-cloud-upload-alt"></i>
+                            <div class="feature-icon lg mx-auto mb-3" id="uploadIcon">
+                                <i class="fas fa-file-csv"></i>
                             </div>
-                            <h5 class="mb-2" id="uploadTitle">Drag &amp; drop your CSV file here</h5>
-                            <p class="text-muted mb-3" id="uploadSubtitle">or click to browse</p>
-                            <input type="file" id="file" name="file" accept=".csv" required style="display:none">
-                            <button type="button" class="btn btn-primary px-4" id="browseBtn"
-                                    onclick="document.getElementById('file').click()">
-                                <i class="fas fa-folder-open me-2"></i>Browse Files
+                            <h5 class="mb-1" id="uploadTitle">Drop your CSV file here</h5>
+                            <p class="text-muted small mb-3" id="uploadSubtitle">or click to browse</p>
+                            <input type="file" id="file" name="file" accept=".csv" required hidden>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="browseBtn">
+                                Browse files
                             </button>
                         </div>
                     </div>
 
                     <!-- Analysis Type -->
                     <div class="mb-4">
-                        <label class="form-label fw-semibold">Choose Report Type:</label>
+                        <label class="form-label">Report type</label>
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <div class="card h-100 option-card" id="card-instructor" style="cursor:pointer;">
+                                <div class="card option-card h-100" id="card-instructor">
                                     <div class="card-body">
                                         <div class="form-check">
                                             <input class="form-check-input" type="radio" name="analysis_type"
                                                    id="opt_instructor" value="instructor_section_reports" checked>
-                                            <label class="form-check-label w-100" for="opt_instructor" style="cursor:pointer;">
-                                                <strong>Instructor Section Reports</strong>
+                                            <label class="form-check-label w-100" for="opt_instructor">
+                                                <strong>Instructor section reports</strong>
                                             </label>
                                         </div>
                                         <p class="text-muted small mt-2 mb-0">
                                             One report per instructor, covering every course they teach.
-                                            Filenames include course number, section, code, and dates.
                                         </p>
                                     </div>
                                 </div>
                             </div>
                             <div class="col-md-6">
-                                <div class="card h-100 option-card" id="card-section" style="cursor:pointer;">
+                                <div class="card option-card h-100" id="card-section">
                                     <div class="card-body">
                                         <div class="form-check">
                                             <input class="form-check-input" type="radio" name="analysis_type"
                                                    id="opt_section" value="course_section_analysis_report">
-                                            <label class="form-check-label w-100" for="opt_section" style="cursor:pointer;">
-                                                <strong>Course Section Analysis Report</strong>
+                                            <label class="form-check-label w-100" for="opt_section">
+                                                <strong>Course section analysis</strong>
                                             </label>
                                         </div>
                                         <p class="text-muted small mt-2 mb-0">
                                             One report per course section, organized by course number.
-                                            Includes detailed insights for each individual section.
                                         </p>
                                     </div>
                                 </div>
@@ -86,35 +79,30 @@
                     <!-- Submit -->
                     <div class="d-grid">
                         <button type="submit" class="btn btn-primary btn-lg" id="uploadBtn">
-                            <i class="fas fa-magic me-2"></i>Generate Reports
+                            Generate reports
                         </button>
                     </div>
 
                 </form>
 
-                <!-- Processing note -->
-                <div class="mt-4">
-                    <div class="alert alert-info mb-0">
-                        <i class="fas fa-info-circle me-2"></i>
-                        <strong>Processing time:</strong> Large files may take a few minutes. Do not close the tab.
-                    </div>
-                </div>
+                <p class="text-muted small mt-3 mb-0">
+                    <i class="fas fa-info-circle me-1"></i>
+                    Large files may take a few minutes. Keep this tab open until reports appear.
+                </p>
             </div>
         </div>
 
         <!-- Help -->
-        <div class="card mt-4">
+        <div class="card mt-3">
             <div class="card-header">
-                <h5 class="mb-0 text-center">
-                    <i class="fas fa-question-circle me-2"></i>Expected CSV Format
-                </h5>
+                <h5>Expected CSV format</h5>
             </div>
             <div class="card-body">
-                <p class="mb-2">The CSV should be a Qualtrics export containing:</p>
-                <ul class="mb-0">
+                <p class="small text-muted mb-2">The file should be a Qualtrics label export containing:</p>
+                <ul class="small text-muted mb-0">
                     <li>Facilitator identification (Q1 column)</li>
                     <li>Survey responses (Q2_1 through Q24)</li>
-                    <li>Course info (CourseTitle, CourseNumber, CourseSectionNumber, etc.)</li>
+                    <li>Course info (CourseTitle, CourseNumber, CourseSectionNumber)</li>
                 </ul>
             </div>
         </div>
@@ -122,90 +110,5 @@
     </div>
 </div>
 
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const fileInput = document.getElementById('file');
-    const uploadArea = document.getElementById('uploadArea');
-    const uploadIcon = document.getElementById('uploadIcon');
-    const uploadTitle = document.getElementById('uploadTitle');
-    const uploadSubtitle = document.getElementById('uploadSubtitle');
-    const browseBtn = document.getElementById('browseBtn');
-    const uploadBtn = document.getElementById('uploadBtn');
-    const uploadForm = document.getElementById('uploadForm');
-
-    // Clicking the area opens file picker
-    uploadArea.addEventListener('click', function (e) {
-        if (e.target !== browseBtn && !browseBtn.contains(e.target)) {
-            fileInput.click();
-        }
-    });
-
-    // File selected via picker
-    fileInput.addEventListener('change', function () {
-        if (fileInput.files.length > 0) showFileSelected(fileInput.files[0]);
-    });
-
-    // Drag & drop
-    uploadArea.addEventListener('dragover', function (e) {
-        e.preventDefault();
-        uploadArea.classList.add('dragover');
-    });
-    uploadArea.addEventListener('dragleave', function (e) {
-        e.preventDefault();
-        uploadArea.classList.remove('dragover');
-    });
-    uploadArea.addEventListener('drop', function (e) {
-        e.preventDefault();
-        uploadArea.classList.remove('dragover');
-        const file = e.dataTransfer.files[0];
-        if (file && file.name.toLowerCase().endsWith('.csv')) {
-            fileInput.files = e.dataTransfer.files;
-            showFileSelected(file);
-        } else {
-            showError('Please drop a CSV file.');
-        }
-    });
-
-    function showFileSelected(file) {
-        const sizeMB = (file.size / 1024 / 1024).toFixed(2);
-        uploadIcon.innerHTML = '<i class="fas fa-check"></i>';
-        uploadIcon.style.background = '#10b981';
-        uploadTitle.textContent = file.name;
-        uploadSubtitle.textContent = sizeMB + ' MB — click to change';
-        uploadBtn.innerHTML = '<i class="fas fa-magic me-2"></i>Generate Reports';
-    }
-
-    function showError(msg) {
-        uploadSubtitle.textContent = msg;
-        uploadSubtitle.style.color = '#ef4444';
-    }
-
-    // Submitting — show spinner
-    uploadForm.addEventListener('submit', function () {
-        uploadBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Processing…';
-        uploadBtn.disabled = true;
-    });
-
-    // Clicking a card selects its radio and highlights it
-    function updateCardHighlight() {
-        document.getElementById('card-instructor').style.cssText = document.getElementById('opt_instructor').checked
-            ? 'cursor:pointer;border:2px solid #002145;box-shadow:0 0 0 3px rgba(0,33,69,0.12);'
-            : 'cursor:pointer;border:1px solid #e5e7eb;';
-        document.getElementById('card-section').style.cssText = document.getElementById('opt_section').checked
-            ? 'cursor:pointer;border:2px solid #002145;box-shadow:0 0 0 3px rgba(0,33,69,0.12);'
-            : 'cursor:pointer;border:1px solid #e5e7eb;';
-    }
-    document.getElementById('card-instructor').addEventListener('click', function () {
-        document.getElementById('opt_instructor').checked = true;
-        updateCardHighlight();
-    });
-    document.getElementById('card-section').addEventListener('click', function () {
-        document.getElementById('opt_section').checked = true;
-        updateCardHighlight();
-    });
-    document.getElementById('opt_instructor').addEventListener('change', updateCardHighlight);
-    document.getElementById('opt_section').addEventListener('change', updateCardHighlight);
-    updateCardHighlight();
-});
-</script>
+<script src="{{ url_for('static', filename='js/upload.js') }}"></script>
 {% endblock %}
