@@ -59,5 +59,9 @@ data/
 # Generated PDFs
 *.pdf
 
+.env
+.venv/
+.claude/
+
 # Logs
 *.log

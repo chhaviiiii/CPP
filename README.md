@@ -133,11 +133,18 @@ Each group report includes:
 - **Text Formatting**: Automatically formats long comments as bullet points
 - **Table Design**: Clean vertical tables with all response options shown
 
-## Requirements
+## Production configuration (Railway)
 
-- Python 3.6+
-- pandas >= 1.3.0
-- reportlab >= 3.6.0
-- flask >= 2.0.0
-- werkzeug >= 2.0.0
+Required environment variables:
+
+- `APP_PASSWORD` — shared access password
+- `SECRET_KEY` — Flask session signing key (required in production; the app will not start without it)
+
+Optional:
+
+- `MAX_FILE_AGE_SECONDS` — orphaned report cleanup window (default `3600`)
+- `MIN_RESPONSE_THRESHOLD` — suppress comments/demographics below this response count (default `5`)
+
+Staff sign in with their UBC CWL / staff identifier plus the shared password. Uploaded CSVs are deleted immediately after processing. Generated reports are deleted after download.
+
 
