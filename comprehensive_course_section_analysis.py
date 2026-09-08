@@ -17,6 +17,12 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT, TA_RIGHT, TA_JUSTIFY
+from privacy_controls import (
+    below_threshold,
+    suppression_notice,
+    sanitize_comment,
+    scrub_direct_identifiers,
+)
 
 class ComprehensiveCourseSectionAnalysis:
     def __init__(self, csv_files, filter_sections=None):
@@ -216,7 +222,8 @@ class ComprehensiveCourseSectionAnalysis:
         
         # Map survey questions
         self.map_survey_questions()
-        
+        self.df = scrub_direct_identifiers(self.df)
+
         print(f"✅ Loaded {len(self.df)} total survey responses from {len(self.csv_files)} files")
     
     def map_survey_questions(self):
@@ -740,7 +747,27 @@ class ComprehensiveCourseSectionAnalysis:
         
         filename = f"{course_section} - {course_title} - {date_str}.pdf"
         return filename
-    
+
+    def _append_comment_block(self, story, heading, comments, style='BulletPoint', limit=None):
+        items = comments if limit is None else comments[:limit]
+        valid = [
+            c for c in items
+            if c and str(c).strip() and not str(c).strip().isdigit()
+            and str(c).lower() not in ['na', 'n/a', 'none', '']
+        ]
+        if not valid:
+            return False
+        story.append(Paragraph(heading, self.styles['CustomHeading'] if style == 'heading' else self.styles['CustomSubHeading']))
+        for comment in valid:
+            story.append(Paragraph(f"{sanitize_comment(comment)}", self.styles['CustomBody']))
+        story.append(Spacer(1, 12))
+        return True
+
+    def _append_suppression(self, story, n):
+        story.append(Paragraph("Privacy suppression", self.styles['CustomHeading']))
+        story.append(Paragraph(suppression_notice(n), self.styles['CustomBody']))
+        story.append(Spacer(1, 20))
+
     def generate_executive_summary(self, analysis):
         """Generate intelligent executive summary with key findings"""
         summary_points = []
@@ -999,70 +1026,67 @@ class ComprehensiveCourseSectionAnalysis:
         story.append(instructor_table)
         story.append(Spacer(1, 20))
         
+        suppress_disaggregates = below_threshold(analysis['total_responses'])
+
         # Comments About Instructor
-        if 'Q2' in analysis['responses']:
+        if suppress_disaggregates:
+            self._append_suppression(story, analysis['total_responses'])
+        elif 'Q2' in analysis['responses']:
             story.append(Paragraph("Comments About Instructor", self.styles['CustomHeading']))
             comments = analysis['responses']['Q2']['responses']
-            for i, comment in enumerate(comments[:5], 1):
-                if comment.strip():
-                    story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
+            for comment in comments[:5]:
+                if comment and str(comment).strip():
+                    story.append(Paragraph(f'"{sanitize_comment(comment)}"', self.styles['BulletPoint']))
             story.append(Spacer(1, 20))
-        
+
         # Course Evaluation Analysis
         story.append(Paragraph("Course Evaluation Analysis", self.styles['CustomHeading']))
         course_table = self.create_likert_horizontal_table(analysis, 'course', 'Course Evaluation')
         story.append(course_table)
         story.append(Spacer(1, 20))
         
-        # Comments About Course
-        story.append(Paragraph("Comments About Course", self.styles['CustomHeading']))
+        if not suppress_disaggregates:
+            # Comments About Course
+            story.append(Paragraph("Comments About Course", self.styles['CustomHeading']))
+
+            # Q7 - Which parts of the course were most helpful to you?
+            if 'Q7' in analysis['responses']:
+                story.append(Paragraph("Q7. Which parts of the course were most helpful to you?", self.styles['CustomSubHeading']))
+                q7_data = analysis['responses']['Q7']
+
+                if q7_data['type'] == 'text' and 'responses' in q7_data:
+                    comments = [c for c in q7_data['responses'] if c and str(c).strip() and not str(c).strip().isdigit()]
+                    for comment in comments:
+                        story.append(Paragraph(f"{sanitize_comment(comment)}", self.styles['CustomBody']))
+                elif q7_data['type'] == 'categorical' and 'most_common' in q7_data:
+                    for response, count in q7_data['most_common']:
+                        if response and str(response).strip() and str(response).lower() not in ['na', 'n/a', 'none', ''] and not str(response).strip().isdigit():
+                            story.append(Paragraph(f"{sanitize_comment(response)}", self.styles['CustomBody']))
+
+                story.append(Spacer(1, 12))
+
+            # Q8 - Which parts of the course did you find less helpful / could be improved?
+            if 'Q8' in analysis['responses']:
+                story.append(Paragraph("Q8. Which parts of the course did you find less helpful / could be improved?", self.styles['CustomSubHeading']))
+                q8_data = analysis['responses']['Q8']
+
+                if q8_data['type'] == 'text' and 'responses' in q8_data:
+                    comments = [c for c in q8_data['responses'] if c and str(c).strip() and not str(c).strip().isdigit()]
+                    for comment in comments:
+                        story.append(Paragraph(f"{sanitize_comment(comment)}", self.styles['CustomBody']))
+                elif q8_data['type'] == 'categorical' and 'most_common' in q8_data:
+                    for response, count in q8_data['most_common']:
+                        if response and str(response).strip() and str(response).lower() not in ['na', 'n/a', 'none', ''] and not str(response).strip().isdigit():
+                            story.append(Paragraph(f"{sanitize_comment(response)}", self.styles['CustomBody']))
+
+                story.append(Spacer(1, 12))
+
+            story.append(Spacer(1, 20))
+
+            # Demographics and Course Information
+            story.append(Paragraph("Course Information and Demographics", self.styles['CustomHeading']))
         
-        # Q7 - Which parts of the course were most helpful to you?
-        if 'Q7' in analysis['responses']:
-            story.append(Paragraph("Q7. Which parts of the course were most helpful to you?", self.styles['CustomSubHeading']))
-            q7_data = analysis['responses']['Q7']
-            
-            # Handle both text and categorical types for Q7
-            if q7_data['type'] == 'text' and 'responses' in q7_data:
-                # Filter trivial or numeric-only responses
-                comments = [c for c in q7_data['responses'] if c and c.strip() and not c.strip().isdigit()]
-                for comment in comments:
-                    story.append(Paragraph(f"{comment}", self.styles['CustomBody']))
-            elif q7_data['type'] == 'categorical' and 'most_common' in q7_data:
-                # For categorical data, show the most common non-trivial responses
-                for response, count in q7_data['most_common']:
-                    if response and response.strip() and response.lower() not in ['na', 'n/a', 'none', ''] and not response.strip().isdigit():
-                        story.append(Paragraph(f"{response}", self.styles['CustomBody']))
-            
-            story.append(Spacer(1, 12))
-        
-        # Q8 - Which parts of the course did you find less helpful / could be improved?
-        if 'Q8' in analysis['responses']:
-            story.append(Paragraph("Q8. Which parts of the course did you find less helpful / could be improved?", self.styles['CustomSubHeading']))
-            q8_data = analysis['responses']['Q8']
-            
-            # Handle both text and categorical types for Q8
-            if q8_data['type'] == 'text' and 'responses' in q8_data:
-                # Filter trivial or numeric-only responses
-                comments = [c for c in q8_data['responses'] if c and c.strip() and not c.strip().isdigit()]
-                for comment in comments:
-                    story.append(Paragraph(f"{comment}", self.styles['CustomBody']))
-            elif q8_data['type'] == 'categorical' and 'most_common' in q8_data:
-                # For categorical data, show the most common non-trivial responses
-                for response, count in q8_data['most_common']:
-                    if response and response.strip() and response.lower() not in ['na', 'n/a', 'none', ''] and not response.strip().isdigit():
-                        story.append(Paragraph(f"{response}", self.styles['CustomBody']))
-            
-            story.append(Spacer(1, 12))
-        
-        
-        story.append(Spacer(1, 20))
-        
-        # Demographics and Course Information
-        story.append(Paragraph("Course Information and Demographics", self.styles['CustomHeading']))
-        
-        # Q9 - How did you hear about this course?
-        if 'Q9' in analysis['responses']:
+        if not suppress_disaggregates and 'Q9' in analysis['responses']:
             story.append(Paragraph("Q9. How did you hear about this course? (Please check all that apply.)", self.styles['CustomSubHeading']))
             q9_data = analysis['responses']['Q9']
             
@@ -1093,26 +1117,35 @@ class ComprehensiveCourseSectionAnalysis:
                 if other_text.get('type') == 'text' and 'responses' in other_text:
                     other_responses = [r for r in other_text['responses'] if r and str(r).strip()]
                     for resp in other_responses:
-                        story.append(Paragraph(f"<b>Other, please specify:</b> {resp}", self.styles['BulletPoint']))
+                        story.append(Paragraph(f"<b>Other, please specify:</b> {sanitize_comment(resp)}", self.styles['BulletPoint']))
             
             story.append(Spacer(1, 12))
         
-        # Q10 - Email contact
-        if 'Q10' in analysis['responses']:
+        # Q10 - Contact opt-in count only; never include email addresses in reports.
+        if not suppress_disaggregates and 'Q10' in analysis['responses']:
             story.append(Paragraph("Q10. If you would like to be contacted by Extended Learning about your experience in this course, please leave your email here:", self.styles['CustomSubHeading']))
             q10_data = analysis['responses']['Q10']
-            
+
             if q10_data['type'] == 'text' and 'responses' in q10_data:
-                emails = [c for c in q10_data['responses'] if c and c.strip() and '@' in c]
-                if emails:
-                    story.append(Paragraph(f"<b>Number of respondents who provided email:</b> {len(emails)}", self.styles['CustomBody']))
+                provided = 0
+                for value in q10_data['responses']:
+                    text = str(value).strip().lower()
+                    if text and text not in ('na', 'n/a', 'none', '') and (
+                        'provided' in text or 'redacted-email' in text or '@' in text
+                    ):
+                        provided += 1
+                if provided:
+                    story.append(Paragraph(
+                        f"<b>Number of respondents who provided contact information:</b> {provided}",
+                        self.styles['CustomBody']
+                    ))
                 else:
-                    story.append(Paragraph("No email addresses provided", self.styles['CustomBody']))
-            
+                    story.append(Paragraph("No contact information provided", self.styles['CustomBody']))
+
             story.append(Spacer(1, 12))
-        
+
         # Q12 - Employment status
-        if 'Q12' in analysis['responses']:
+        if not suppress_disaggregates and 'Q12' in analysis['responses']:
             story.append(Paragraph("Q12. What is your current employment status?", self.styles['CustomSubHeading']))
             q12_data = analysis['responses']['Q12']
             
@@ -1137,12 +1170,11 @@ class ComprehensiveCourseSectionAnalysis:
                 if other_text.get('type') == 'text' and 'responses' in other_text:
                     other_responses = [r for r in other_text['responses'] if r and str(r).strip()]
                     for resp in other_responses:
-                        story.append(Paragraph(f"<b>Other, please specify:</b> {resp}", self.styles['BulletPoint']))
+                        story.append(Paragraph(f"<b>Other, please specify:</b> {sanitize_comment(resp)}", self.styles['BulletPoint']))
             
             story.append(Spacer(1, 12))
         
-        # Q13 - Funding
-        if 'Q13' in analysis['responses']:
+        if not suppress_disaggregates and 'Q13' in analysis['responses']:
             story.append(Paragraph("Q13. How did you fund your tuition?", self.styles['CustomSubHeading']))
             q13_data = analysis['responses']['Q13']
             
@@ -1166,12 +1198,11 @@ class ComprehensiveCourseSectionAnalysis:
                 if other_text.get('type') == 'text' and 'responses' in other_text:
                     other_responses = [r for r in other_text['responses'] if r and str(r).strip()]
                     for resp in other_responses:
-                        story.append(Paragraph(f"<b>Other, please specify:</b> {resp}", self.styles['BulletPoint']))
+                        story.append(Paragraph(f"<b>Other, please specify:</b> {sanitize_comment(resp)}", self.styles['BulletPoint']))
             
             story.append(Spacer(1, 12))
         
-        # Q14 - Education level
-        if 'Q14' in analysis['responses']:
+        if not suppress_disaggregates and 'Q14' in analysis['responses']:
             story.append(Paragraph("Q14. What is your highest level of education?", self.styles['CustomSubHeading']))
             q14_data = analysis['responses']['Q14']
             
@@ -1200,12 +1231,11 @@ class ComprehensiveCourseSectionAnalysis:
                 if other_text.get('type') == 'text' and 'responses' in other_text:
                     other_responses = [r for r in other_text['responses'] if r and str(r).strip()]
                     for resp in other_responses:
-                        story.append(Paragraph(f"<b>Other, please specify:</b> {resp}", self.styles['BulletPoint']))
+                        story.append(Paragraph(f"<b>Other, please specify:</b> {sanitize_comment(resp)}", self.styles['BulletPoint']))
             
             story.append(Spacer(1, 12))
         
-        # Q15 - UBC affiliation
-        if 'Q15' in analysis['responses']:
+        if not suppress_disaggregates and 'Q15' in analysis['responses']:
             story.append(Paragraph("Q15. Do you have a previous affiliation with UBC, if so, which of the following groups are you a part of (select all that apply)?", self.styles['CustomSubHeading']))
             q15_data = analysis['responses']['Q15']
             
@@ -1231,12 +1261,11 @@ class ComprehensiveCourseSectionAnalysis:
                 if other_text.get('type') == 'text' and 'responses' in other_text:
                     other_responses = [r for r in other_text['responses'] if r and str(r).strip()]
                     for resp in other_responses:
-                        story.append(Paragraph(f"<b>Other, please specify:</b> {resp}", self.styles['BulletPoint']))
+                        story.append(Paragraph(f"<b>Other, please specify:</b> {sanitize_comment(resp)}", self.styles['BulletPoint']))
             
             story.append(Spacer(1, 12))
         
-        # Q16 - Additional feedback
-        if 'Q16' in analysis['responses']:
+        if not suppress_disaggregates and 'Q16' in analysis['responses']:
             story.append(Paragraph("Q16. Additional feedback/comments (for example, what would you tell a friend or colleague about this course).", self.styles['CustomSubHeading']))
             q16_data = analysis['responses']['Q16']
             
@@ -1258,7 +1287,7 @@ class ComprehensiveCourseSectionAnalysis:
                         filtered_comments.append(comment)
                 
                 for comment in filtered_comments:
-                    story.append(Paragraph(f"{comment}", self.styles['CustomBody']))
+                    story.append(Paragraph(f"{sanitize_comment(comment)}", self.styles['CustomBody']))
             elif q16_data['type'] == 'categorical' and 'most_common' in q16_data:
                 for response, count in q16_data['most_common']:
                     if response and response.strip() and response.lower() not in ['na', 'n/a', 'none', '']:
@@ -1266,12 +1295,11 @@ class ComprehensiveCourseSectionAnalysis:
                         # Filter out employment status responses
                         is_employment_status = any(keyword in response_lower for keyword in employment_keywords) and len(str(response).split()) <= 3
                         if not is_employment_status:
-                            story.append(Paragraph(f"{response}", self.styles['CustomBody']))
+                            story.append(Paragraph(f"{sanitize_comment(response)}", self.styles['CustomBody']))
             
             story.append(Spacer(1, 12))
         
-        # Q17 - Testimonial
-        if 'Q17' in analysis['responses']:
+        if not suppress_disaggregates and 'Q17' in analysis['responses']:
             story.append(Paragraph("Q17. Would you be open to providing a testimonial about your experience that we could share with future students?", self.styles['CustomSubHeading']))
             story.append(Paragraph("If yes, you will be directed to another survey where you can share your experience and comments. The survey you have just completed is separate and will remain anonymous.", self.styles['SmallText']))
             

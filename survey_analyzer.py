@@ -15,6 +15,12 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT, TA_JUSTIFY
+from privacy_controls import (
+    below_threshold,
+    suppression_notice,
+    sanitize_comment,
+    scrub_direct_identifiers,
+)
 
 class SurveyAnalysisPDFSystem:
     def __init__(self, csv_file_path, separation_method='facilitator'):
@@ -150,7 +156,8 @@ class SurveyAnalysisPDFSystem:
         
         # Handle different CSV structures
         self.standardize_columns()
-        
+        self.df = scrub_direct_identifiers(self.df)
+
         print(f"✅ Loaded {len(self.df)} survey responses")
         return self.df
     
@@ -905,15 +912,15 @@ class SurveyAnalysisPDFSystem:
         if highlights:
             summary_points.append(f"<b>Strengths:</b> {', '.join(highlights[:3])}")
         
-        # Key strengths from comment analysis
-        key_strengths = self.extract_key_strengths(analysis)
-        if key_strengths:
-            summary_points.append(f"<b>Key Strengths:</b> {', '.join(key_strengths[:3])}")
-        
-        # Areas for improvement from comment analysis
-        improvement_areas = self.extract_improvement_areas(analysis)
-        if improvement_areas:
-            summary_points.append(f"<b>Areas for Improvement:</b> {', '.join(improvement_areas[:3])}")
+        # Key strengths from comment analysis (omitted below the reporting threshold)
+        if not below_threshold(analysis['total_responses']):
+            key_strengths = self.extract_key_strengths(analysis)
+            if key_strengths:
+                summary_points.append(f"<b>Key Strengths:</b> {', '.join(key_strengths[:3])}")
+
+            improvement_areas = self.extract_improvement_areas(analysis)
+            if improvement_areas:
+                summary_points.append(f"<b>Areas for Improvement:</b> {', '.join(improvement_areas[:3])}")
         
         # Testimonial willingness
         testimonial_rate = self.calculate_testimonial_rate(analysis)
@@ -1202,7 +1209,24 @@ class SurveyAnalysisPDFSystem:
             filename = "_".join(essential_parts) + "_Analysis.pdf"
         
         return filename
-    
+
+    def _append_comment_block(self, story, heading, comments, limit=10):
+        valid = [
+            c for c in comments[:limit]
+            if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']
+        ]
+        if not valid:
+            return
+        story.append(Paragraph(heading, self.styles['CustomHeading']))
+        for comment in valid:
+            story.append(Paragraph(f'"{sanitize_comment(comment)}"', self.styles['BulletPoint']))
+        story.append(Spacer(1, 20))
+
+    def _append_suppression(self, story, n):
+        story.append(Paragraph("Privacy suppression", self.styles['CustomHeading']))
+        story.append(Paragraph(suppression_notice(n), self.styles['CustomBody']))
+        story.append(Spacer(1, 20))
+
     def calculate_response_rate(self, survey_responses, total_enrolled=None):
         """
         Calculate response rate if enrollment data is available
@@ -1304,57 +1328,40 @@ class SurveyAnalysisPDFSystem:
         story.append(facilitator_table)
         story.append(Spacer(1, 20))
         
+        suppress_disaggregates = below_threshold(analysis['total_responses'])
+
         # Comments About Facilitator
-        if 'Q3' in analysis['responses']:
-            comments = analysis['responses']['Q3']['responses']
-            valid_comments = [c for c in comments[:5] if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']]
-            if valid_comments:
-                story.append(Paragraph("Comments About Facilitator", self.styles['CustomHeading']))
-                for comment in valid_comments:
-                    # Format longer comments as bullet points
-                    if len(str(comment)) > 100:
-                        # Split long comments into bullet points
-                        sentences = str(comment).split('. ')
-                        for j, sentence in enumerate(sentences[:3], 1):
-                            if sentence.strip():
-                                bullet_text = f"{sentence.strip()}{'.' if not sentence.endswith('.') else ''}"
-                                story.append(Paragraph(bullet_text, self.styles['BulletPoint']))
-                    else:
-                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
-                story.append(Spacer(1, 20))
-        
+        if suppress_disaggregates:
+            self._append_suppression(story, analysis['total_responses'])
+        elif 'Q3' in analysis['responses']:
+            self._append_comment_block(
+                story, "Comments About Facilitator",
+                analysis['responses']['Q3']['responses'], limit=5
+            )
+
         # Course Evaluation Analysis - Horizontal Likert Table
         story.append(Paragraph("Course Evaluation Analysis", self.styles['CustomHeading']))
         course_table = self.create_likert_horizontal_table(analysis, 'course', 'Course Evaluation')
         story.append(course_table)
         story.append(Spacer(1, 20))
-        
+
         # Comments About Course
-        if 'Q5' in analysis['responses']:
-            comments = analysis['responses']['Q5']['responses']
-            valid_comments = [c for c in comments[:5] if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']]
-            if valid_comments:
-                story.append(Paragraph("Comments About Course", self.styles['CustomHeading']))
-                for comment in valid_comments:
-                    # Format longer comments as bullet points
-                    if len(str(comment)) > 100:
-                        # Split long comments into bullet points
-                        sentences = str(comment).split('. ')
-                        for j, sentence in enumerate(sentences[:3], 1):
-                            if sentence.strip():
-                                bullet_text = f"{sentence.strip()}{'.' if not sentence.endswith('.') else ''}"
-                                story.append(Paragraph(bullet_text, self.styles['BulletPoint']))
-                    else:
-                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
-                story.append(Spacer(1, 20))
-        
+        if not suppress_disaggregates and 'Q5' in analysis['responses']:
+            self._append_comment_block(
+                story, "Comments About Course",
+                analysis['responses']['Q5']['responses'], limit=5
+            )
+
         # Course Components Analysis - Horizontal Likert Table
         story.append(Paragraph("Course Components Analysis", self.styles['CustomHeading']))
         component_table = self.create_likert_horizontal_table(analysis, 'component', 'Course Components')
         story.append(component_table)
         story.append(Spacer(1, 20))
-        
-        
+
+        if suppress_disaggregates:
+            doc.build(story)
+            return filepath
+
         # Student Demographics Analysis
         story.append(Paragraph("Student Demographics Analysis", self.styles['CustomHeading']))
         
@@ -1424,49 +1431,25 @@ class SurveyAnalysisPDFSystem:
         if 'Q12' in analysis['responses']:
             q12_data = analysis['responses']['Q12']
             if q12_data['type'] == 'text' and 'responses' in q12_data:
-                comments = q12_data['responses']
-                valid_comments = [c for c in comments[:10] if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']]
-                if valid_comments:
-                    story.append(Paragraph("Course Strengths", self.styles['CustomHeading']))
-                    for comment in valid_comments:
-                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
-                    story.append(Spacer(1, 20))
-        
+                self._append_comment_block(story, "Course Strengths", q12_data['responses'], limit=10)
+
         # Suggestions for Course Improvement
         if 'Q13' in analysis['responses']:
             q13_data = analysis['responses']['Q13']
             if q13_data['type'] == 'text' and 'responses' in q13_data:
-                comments = q13_data['responses']
-                valid_comments = [c for c in comments[:10] if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']]
-                if valid_comments:
-                    story.append(Paragraph("Suggestions for Course Improvement", self.styles['CustomHeading']))
-                    for comment in valid_comments:
-                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
-                    story.append(Spacer(1, 20))
-        
+                self._append_comment_block(story, "Suggestions for Course Improvement", q13_data['responses'], limit=10)
+
         # Suggestions for Facilitator Improvement
         if 'Q14' in analysis['responses']:
             q14_data = analysis['responses']['Q14']
             if q14_data['type'] == 'text' and 'responses' in q14_data:
-                comments = q14_data['responses']
-                valid_comments = [c for c in comments[:10] if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']]
-                if valid_comments:
-                    story.append(Paragraph("Suggestions for Facilitator Improvement", self.styles['CustomHeading']))
-                    for comment in valid_comments:
-                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
-                    story.append(Spacer(1, 20))
-        
+                self._append_comment_block(story, "Suggestions for Facilitator Improvement", q14_data['responses'], limit=10)
+
         # Application of Learned Skills
         if 'Q15' in analysis['responses']:
             q15_data = analysis['responses']['Q15']
             if q15_data['type'] == 'text' and 'responses' in q15_data:
-                comments = q15_data['responses']
-                valid_comments = [c for c in comments[:10] if str(c).strip() and str(c).lower() not in ['na', 'n/a', 'none', '']]
-                if valid_comments:
-                    story.append(Paragraph("Application of Learned Skills", self.styles['CustomHeading']))
-                    for comment in valid_comments:
-                        story.append(Paragraph(f"\"{comment}\"", self.styles['BulletPoint']))
-                    story.append(Spacer(1, 20))
+                self._append_comment_block(story, "Application of Learned Skills", q15_data['responses'], limit=10)
         
         # Additional Demographics
         story.append(Paragraph("Additional Demographics", self.styles['CustomHeading']))
@@ -1478,9 +1461,9 @@ class SurveyAnalysisPDFSystem:
             if q18_data['type'] == 'text' and 'responses' in q18_data:
                 # Show unique job titles/industries
                 job_titles = [j for j in q18_data['responses'] if j.strip() and j.lower() not in ['na', 'n/a', 'none', '']]
-                unique_jobs = list(set(job_titles))[:10]  # Show up to 10 unique entries
+                unique_jobs = list(set(job_titles))[:10]
                 for job in unique_jobs:
-                    story.append(Paragraph(f"• {job}", self.styles['BulletPoint']))
+                    story.append(Paragraph(f"• {sanitize_comment(job)}", self.styles['BulletPoint']))
             elif q18_data['type'] == 'categorical':
                 job_table = self.create_vertical_table_from_data(q18_data, 'categorical')
                 story.append(job_table)

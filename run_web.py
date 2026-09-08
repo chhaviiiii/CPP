@@ -18,7 +18,7 @@ def main():
     print("=" * 50)
     
     try:
-        app.run(debug=True, host='0.0.0.0', port=3000)
+        app.run(debug=False, host='0.0.0.0', port=3000)
     except KeyboardInterrupt:
         print("\n🛑 Server stopped by user")
     except Exception as e:

@@ -11,14 +11,21 @@
             </div>
             <div class="card-body">
                 <p class="text-muted small mb-3">
-                    Access is restricted to authorized UBC staff.
+                    Access is restricted to authorized UBC staff. Your CWL or staff
+                    identifier is recorded with each session for accountability.
                 </p>
                 <form method="post" action="{{ url_for('login') }}">
+                    <div class="mb-3">
+                        <label for="operator" class="form-label">UBC CWL or staff identifier</label>
+                        <input type="text" class="form-control" id="operator"
+                               name="operator" placeholder="e.g. cnayyar"
+                               autocomplete="username" autofocus required>
+                    </div>
                     <div class="mb-3">
                         <label for="password" class="form-label">Password</label>
                         <input type="password" class="form-control" id="password"
                                name="password" placeholder="Access password"
-                               autofocus required>
+                               autocomplete="current-password" required>
                     </div>
                     <div class="d-grid">
                         <button type="submit" class="btn btn-primary btn-lg">Sign in</button>
