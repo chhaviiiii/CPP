@@ -52,9 +52,12 @@ class CourseInsightsSecurityTests(unittest.TestCase):
         app_module.RESULTS_FOLDER = str(self.results)
         app_module.app.config.update(TESTING=True, SESSION_COOKIE_SECURE=False)
         app_module.limiter.reset()
+        self.original_password = app_module.APP_PASSWORD
+        app_module.APP_PASSWORD = 'test-password'
         self.client = app_module.app.test_client()
 
     def tearDown(self):
+        app_module.APP_PASSWORD = self.original_password
         self.tempdir.cleanup()
 
     def csrf_token(self, path='/'):
