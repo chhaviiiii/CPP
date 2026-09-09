@@ -55,7 +55,7 @@ Yes. The intended use is term-based processing when Qualtrics course-evaluation 
 - Direct production dependencies are declared in `requirements.in`; `requirements.txt` locks the production transitive graph with package hashes. A separate `requirements-ci.txt` hash-locks test, audit, and PIA-rendering tools. Docker/CI installs enforce the applicable hashes.
 - The Python base image is pinned to an immutable digest. Dependabot is configured for monthly Python, Docker, and GitHub Actions updates.
 - GitHub Actions runs automated security/privacy tests, `pip-audit`, Bandit static analysis, PIA rendering, a production image build, SPDX SBOM generation, and Trivy high/critical image scanning on pushes, pull requests, and weekly.
-- Local verification on 9 September 2026 passed all tests, `pip-audit`, and Bandit. The updated GitHub workflow must pass after this revision is pushed.
+- Local verification on 9 September 2026 passed all tests, `pip-audit`, and Bandit. GitHub security run `34397942681` passed the tests, audit, Bandit scan, image build, SBOM generation, and Trivy image scan.
 - Production uses Gunicorn with one worker, warning-level logs, captured output, and a 300-second request timeout.
 - Fly.io health-checks `GET /health`; one Toronto Machine remains running to enforce retention cleanup.
 
@@ -335,7 +335,7 @@ Code-level work completed during September 2026 covers authentication, CSRF prot
 
 The repository's previous CodeQL job could not publish results because GitHub code scanning is not enabled for this private repository. It has been replaced with Bandit, which provides static security analysis without requiring GitHub Advanced Security. Local execution of the updated test/audit/static-analysis pipeline passes.
 
-**Open action:** confirm the updated GitHub workflow passes after push and request UBC Cybersecurity review before production approval.
+**Open action:** request UBC Cybersecurity review before production approval.
 
 ## 20. What technical security and secret-management controls are in place?
 
@@ -386,11 +386,11 @@ Available records include:
 | Unneeded Qualtrics identifier removal; email, phone, IP, and eight-digit ID redaction | Implemented |
 | Analyzer-output and traceback minimization | Implemented |
 | Pinned dependencies and Dependabot | Implemented |
-| Automated security/privacy tests | 15 tests passing locally; GitHub run pending push |
+| Automated security/privacy tests | 15 tests passing locally and in GitHub run `34397942681` |
 | `pip-audit` | Configured; local audit found no known vulnerabilities |
 | Bandit static analysis | Configured; local medium/high-severity scan passed |
 | Hash-locked transitive dependencies | Implemented and clean-environment installation verified |
-| Digest-pinned base image, SPDX SBOM, Trivy image scan | Implemented in the revised workflow; GitHub run pending push |
+| Digest-pinned base image, SPDX SBOM, Trivy image scan | Implemented; GitHub run `34397942681` passed |
 | CodeQL | Replaced because GitHub code scanning is unavailable on the current private-repository plan |
 | CSRF, result-session authorization, strict CSP | Implemented |
 | Non-root container and private file permissions | Implemented |

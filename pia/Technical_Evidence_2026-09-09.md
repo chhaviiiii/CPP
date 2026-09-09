@@ -45,7 +45,9 @@ restrictive Permissions Policy.
 - Dependabot covers Python, Docker, and GitHub Actions.
 - The revised GitHub workflow builds the production image, generates an SPDX
   SBOM, and runs Trivy against high/critical fixed vulnerabilities.
-- The new workflow/SBOM/Trivy run remains pending until this revision is pushed.
+- [GitHub security run 34397942681](https://github.com/chhaviiiii/CPP/actions/runs/34397942681)
+  passed both the
+  test/audit/static-analysis job and container-build/SBOM/Trivy job.
 
 ## Privacy-incident evidence
 
