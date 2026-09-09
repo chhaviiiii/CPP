@@ -62,3 +62,12 @@ commits. The API rejected ref deletion because `refs/pull/*` is read-only, and a
 fresh mirror still receives the affected objects through those refs. GitHub
 Support purge and subsequent fresh-mirror verification remain required. See
 `Git_History_Incident_Remediation.md`.
+
+`main` branch protection now requires the two security jobs, strict/linear
+pull requests, one approval, and resolved conversations, and blocks force
+pushes/deletion. Administrator enforcement awaits a second UBC-managed owner.
+
+Exact-name searches found no affected survey CSVs or generated instructor
+reports in the current project, Downloads, Desktop, Documents, Trash, or user
+CloudStorage directories. Unmounted backups and unknown external clones remain
+outside local verification.

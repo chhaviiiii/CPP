@@ -232,6 +232,8 @@ The repository includes synthetic sample-report generators. The current `.gitign
 
 Project-tree copies of Qualtrics exports and a derived summary were removed on 7 September 2026.
 
+On 9 September 2026, exact-name searches found no affected survey CSV or generated instructor-report filenames in the current project, Downloads, Desktop, Documents, Trash, or user CloudStorage directories. Unmounted Time Machine/endpoint backups and unknown external clones cannot be verified from the application repository.
+
 Downloaded reports are expected to exist on authorized staff devices or an approved UBC repository for the retention period selected by the business owner; they are not development/staging data. The owner must distinguish these authorized records from uncontrolled copies.
 
 **Open action:** notify Neha Shivhare and the appropriate UBC privacy/security contact; preserve a minimal incident record; identify repository collaborators, clones, forks, and backups; rewrite all branches/tags to remove the affected blobs after approval; coordinate GitHub cache cleanup; rotate/replace affected clones; verify the objects are unreachable; and document the result. Also confirm that no uncontrolled copies remain in developer Trash, Downloads, desktop folders, Time Machine, personal cloud storage, old clones, or forks after handover, and document the approved location/lifecycle for staff-downloaded reports.
@@ -361,7 +363,7 @@ The repository's previous CodeQL job could not publish results because GitHub co
 
 ## 21. How are source control, privileged access, and incident records managed?
 
-Source code is in the private GitHub repository `chhaviiiii/CPP`. All branch histories were rewritten to remove historical survey/report artifacts; GitHub pull-ref/cache purge remains pending. The current repository and Fly application are still under developer-controlled accounts pending institutional handover. Dependabot and the security workflow are enabled. Branch protection remains to be enabled after a UBC co-owner is added.
+Source code is in the private GitHub repository `chhaviiiii/CPP`. All branch histories were rewritten to remove historical survey/report artifacts; GitHub pull-ref/cache purge remains pending. The current repository and Fly application are still under developer-controlled accounts pending institutional handover. Dependabot and the security workflow are enabled. `main` now requires the two security jobs, an up-to-date linear-history pull request, one approval, resolved conversations, and disallows force pushes/deletion. Administrator enforcement remains off while there is only one repository owner to avoid an unrecoverable review lockout.
 
 Available records include:
 
@@ -370,7 +372,7 @@ Available records include:
 - seven days of searchable Fly application logs according to current public documentation; and
 - application audit events containing operator identifier, action, and session UUID.
 
-**Open action:** obtain GitHub Support purge confirmation and complete access/clone review; transfer GitHub and Fly.io administration to UBC-managed accounts; require MFA; enable branch protection with one approval and no force pushes; minimize memberships; rotate secrets after transfer; confirm the revised security workflow remains passing; and name an incident contact.
+**Open action:** obtain GitHub Support purge confirmation and complete access/clone review; transfer GitHub and Fly.io administration to UBC-managed accounts; require MFA; add a UBC co-owner and then enforce branch protection for administrators; minimize memberships; rotate secrets after transfer; and name an incident contact.
 
 ---
 
@@ -435,7 +437,8 @@ The technical operator accepts accountability for GitHub and Fly.io administrati
 - [ ] Add the UBC technical operator and confirm access.
 - [ ] Require MFA for every privileged account.
 - [ ] Transfer or institutionalize ownership of the private GitHub repository.
-- [ ] Protect `main`: pull request required, one approval, no force pushes.
+- [x] Protect `main`: required security checks, linear-history pull request, one approval, resolved conversations, no force pushes/deletion.
+- [ ] After adding a UBC co-owner, enforce the protection rules for administrators.
 - [ ] Transfer or institutionalize administration of Fly application `cpp`.
 - [ ] Confirm no application secrets are stored in GitHub or `fly.toml`.
 - [ ] Rotate `APP_PASSWORD` and `SECRET_KEY` after transfer.

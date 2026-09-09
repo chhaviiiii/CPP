@@ -37,6 +37,10 @@ On 9 September 2026, after explicit repository-owner authorization:
    longer available in the local object database.
 4. GitHub branch APIs show only rewritten branch tips and no forks.
 5. The approved PIA PDF under `pia/` was preserved.
+6. The obsolete merged `flyio-new-files` branch was deleted.
+7. `main` branch protection now blocks force pushes/deletion and requires the
+   two security jobs, a linear-history pull request, one approval, and resolved
+   conversations.
 
 GitHub's read-only `refs/pull/*` still advertise historical commits for closed
 or merged pull requests 1–21 and 23. GitHub rejected an attempted API deletion
@@ -61,11 +65,10 @@ be considered complete.
 
 1. Ask GitHub Support to remove the affected read-only pull refs and purge
    cached commits/trees/blobs.
-2. Delete obsolete branches such as `flyio-new-files` if no longer required.
-3. Require every collaborator to delete the old clone and make a fresh clone;
+2. Require every collaborator to delete the old clone and make a fresh clone;
    ordinary `git pull` is not sufficient after a history rewrite.
-4. Repeat fresh-mirror verification after GitHub confirms the purge.
-5. Remove any controlled pre-rewrite mirror when the incident lead authorizes
+3. Repeat fresh-mirror verification after GitHub confirms the purge.
+4. Remove any controlled pre-rewrite mirror when the incident lead authorizes
    destruction.
 
 ## Verification evidence
