@@ -52,7 +52,7 @@ Yes. The intended use is term-based processing when Qualtrics course-evaluation 
 
 **Implemented support controls:**
 
-- Direct production dependencies are declared in `requirements.in`; `requirements.txt` locks the transitive graph with package hashes and the Docker/CI installs enforce those hashes.
+- Direct production dependencies are declared in `requirements.in`; `requirements.txt` locks the production transitive graph with package hashes. A separate `requirements-ci.txt` hash-locks test, audit, and PIA-rendering tools. Docker/CI installs enforce the applicable hashes.
 - The Python base image is pinned to an immutable digest. Dependabot is configured for monthly Python, Docker, and GitHub Actions updates.
 - GitHub Actions runs automated security/privacy tests, `pip-audit`, Bandit static analysis, PIA rendering, a production image build, SPDX SBOM generation, and Trivy high/critical image scanning on pushes, pull requests, and weekly.
 - Local verification on 9 September 2026 passed all tests, `pip-audit`, and Bandit. The updated GitHub workflow must pass after this revision is pushed.

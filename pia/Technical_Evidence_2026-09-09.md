@@ -39,6 +39,8 @@ restrictive Permissions Policy.
 
 - `requirements.in` records direct dependencies.
 - `requirements.txt` locks the transitive graph with SHA-256 package hashes.
+- `requirements-ci.in` and `requirements-ci.txt` separately lock test, audit,
+  and PIA-rendering tools with SHA-256 package hashes.
 - The production Python base image is pinned to an immutable OCI digest.
 - Dependabot covers Python, Docker, and GitHub Actions.
 - The revised GitHub workflow builds the production image, generates an SPDX

@@ -84,6 +84,8 @@ The system generates:
 ├── run_analysis.py                 # Command-line runner script
 ├── requirements.in                 # Direct production dependencies
 ├── requirements.txt                # Hash-locked transitive production dependencies
+├── requirements-ci.in              # Test, audit, and PIA-rendering dependencies
+├── requirements-ci.txt             # Hash-locked CI dependency environment
 ├── templates/                      # HTML templates
 │   ├── base.html
 │   ├── index.html
@@ -177,6 +179,7 @@ bandit -r app.py privacy_controls.py survey_analyzer.py comprehensive_course_sec
 
 When a direct production dependency changes, regenerate the lock with
 `pip-compile --generate-hashes --strip-extras --allow-unsafe --output-file=requirements.txt requirements.in`.
+Regenerate the CI lock from `requirements-ci.in` using the same options.
 The GitHub workflow also builds the production image, emits an SPDX SBOM, and
 fails on fixed high/critical container vulnerabilities.
 
