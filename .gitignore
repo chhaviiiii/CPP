@@ -58,6 +58,7 @@ data/
 
 # Generated PDFs
 *.pdf
+!pia/CourseInsights_PIA_Responses_2026-09-09.pdf
 
 .env
 .venv/

@@ -33,9 +33,12 @@
                 </a>
             </div>
             <div class="col-sm-6">
-                <a href="{{ url_for('discard_session', sid=session_id) }}" class="btn btn-outline-secondary btn-lg w-100">
-                    <i class="fas fa-upload me-2"></i>Analyze another file
-                </a>
+                <form method="post" action="{{ url_for('discard_session', sid=session_id) }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-outline-secondary btn-lg w-100">
+                        <i class="fas fa-upload me-2"></i>Analyze another file
+                    </button>
+                </form>
             </div>
         </div>
 
@@ -48,29 +51,29 @@
                     </div>
                     <div class="card-body">
                         <div class="row g-3">
-                            {% for pdf_file in pdf_files %}
+                            {% for report in reports %}
                             <div class="col-md-6">
                                 <div class="download-item d-flex flex-column">
                                     <div class="d-flex align-items-start mb-2">
-                                        <div class="feature-icon me-2" style="flex-shrink:0;">
-                                            <i class="fas fa-file-pdf" style="color:var(--danger);"></i>
+                                        <div class="feature-icon me-2 flex-shrink-0">
+                                            <i class="fas fa-file-pdf pdf-icon"></i>
                                         </div>
                                         <div>
                                             <div class="report-name">
-                                                {% if 'Overall_Summary' in pdf_file %}
+                                                {% if 'Overall_Summary' in report.download_name %}
                                                     Overall Summary Report
                                                 {% else %}
-                                                    {{ pdf_file.replace('.pdf', '').replace('_', ' ') }}
+                                                    {{ report.download_name.replace('.pdf', '').replace('_', ' ') }}
                                                 {% endif %}
                                             </div>
-                                            {% if 'Overall_Summary' in pdf_file %}
+                                            {% if 'Overall_Summary' in report.download_name %}
                                                 <span class="badge bg-primary mt-1">Summary</span>
                                             {% else %}
                                                 <span class="badge bg-success mt-1">Report</span>
                                             {% endif %}
                                         </div>
                                     </div>
-                                    <a href="{{ url_for('download_file', sid=session_id, filename=pdf_file) }}"
+                                    <a href="{{ url_for('download_file', sid=session_id, report_id=report.id) }}"
                                        class="btn btn-outline-secondary btn-sm w-100 mt-auto">
                                         <i class="fas fa-download me-1"></i>Download
                                     </a>
@@ -114,7 +117,8 @@
 
         <div class="alert alert-info mt-4 mb-0">
             <i class="fas fa-info-circle me-2"></i>
-            Reports are deleted from the server immediately after download (and within one hour if left unused). Download them before closing this tab.
+            A report is removed from the server when its download response is prepared
+            (and within one hour if left unused). If a transfer is interrupted, regenerate it.
         </div>
 
     </div>

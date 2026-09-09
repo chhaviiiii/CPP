@@ -5,10 +5,19 @@ function showNotification(message, type = 'info') {
     const icon = type === 'error' ? 'fas fa-exclamation-triangle' : 'fas fa-info-circle';
 
     const el = document.createElement('div');
-    el.className = `alert ${alertClass} alert-dismissible fade show position-fixed`;
-    el.style.cssText = 'top:20px;right:20px;z-index:9999;min-width:300px;';
-    el.innerHTML = `<i class="${icon} me-2"></i>${message}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>`;
+    el.className = `alert ${alertClass} alert-dismissible fade show position-fixed notification-toast`;
+
+    const iconEl = document.createElement('i');
+    iconEl.className = `${icon} me-2`;
+    el.appendChild(iconEl);
+    el.appendChild(document.createTextNode(String(message)));
+
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'btn-close';
+    closeButton.dataset.bsDismiss = 'alert';
+    closeButton.setAttribute('aria-label', 'Close');
+    el.appendChild(closeButton);
     document.body.appendChild(el);
 
     setTimeout(() => { if (el.parentNode) el.remove(); }, 5000);

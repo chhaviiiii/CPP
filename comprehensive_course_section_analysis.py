@@ -10,6 +10,7 @@ import pandas as pd
 import numpy as np
 from collections import Counter
 import os
+import re
 from datetime import datetime
 from reportlab.lib.pagesizes import letter, A4
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
@@ -18,7 +19,9 @@ from reportlab.lib.units import inch
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT, TA_RIGHT, TA_JUSTIFY
 from privacy_controls import (
+    apply_disclosure_controls,
     below_threshold,
+    disclosure_suppression_notice,
     suppression_notice,
     sanitize_comment,
     scrub_direct_identifiers,
@@ -712,23 +715,25 @@ class ComprehensiveCourseSectionAnalysis:
             else:
                 category_dir = other_dir
             
-            course_dir = os.path.join(category_dir, f"{course_info['course_number']}_{self.sanitize_filename(course_info['course_title'])}")
+            course_number = self.sanitize_filename(course_info['course_number'])
+            course_title = self.sanitize_filename(course_info['course_title'])
+            course_dir = os.path.join(category_dir, f"{course_number}_{course_title}")
             if not os.path.exists(course_dir):
                 os.makedirs(course_dir)
                 print(f"📁 Created course directory: {course_dir}")
     
     def sanitize_filename(self, filename):
-        """Sanitize filename for filesystem compatibility"""
-        # Replace problematic characters
-        filename = filename.replace(':', '_').replace('/', '_').replace('\\', '_')
-        filename = filename.replace('?', '').replace('*', '').replace('<', '').replace('>', '')
-        filename = filename.replace('|', '').replace('"', '').replace("'", '')
-        return filename
+        """Return a bounded filename component with no path semantics."""
+        cleaned = re.sub(r'[^A-Za-z0-9._ -]+', '_', str(filename))
+        cleaned = cleaned.strip(' ._-')
+        return (cleaned or 'unknown')[:80]
     
     def create_descriptive_filename(self, analysis):
         """Create a descriptive filename: CourseNumber_Section - Course Title - StartDate"""
         # Start with course number and section
-        course_section = f"{analysis['course_number']}_Section_{analysis['section_number']}"
+        course_number = self.sanitize_filename(analysis['course_number'])
+        section_number = self.sanitize_filename(analysis['section_number'])
+        course_section = f"{course_number}_Section_{section_number}"
         
         # Add course title (shortened and sanitized)
         course_title = self.sanitize_filename(analysis['course_title'])
@@ -739,7 +744,7 @@ class ComprehensiveCourseSectionAnalysis:
         if analysis.get('start_dates'):
             start_date = analysis['start_dates'][0]
             if isinstance(start_date, str) and len(start_date) >= 10:
-                date_str = start_date[:10].replace('-', '')
+                date_str = self.sanitize_filename(start_date[:10].replace('-', ''))
             else:
                 date_str = datetime.now().strftime('%Y%m%d')
         else:
@@ -960,6 +965,10 @@ class ComprehensiveCourseSectionAnalysis:
     
     def generate_section_pdf(self, analysis):
         """Generate PDF report for a specific course section"""
+        apply_disclosure_controls(
+            analysis,
+            demographic_codes={'Q9', 'Q12', 'Q13', 'Q14', 'Q15', 'Q17'},
+        )
         # Determine category and create appropriate directory structure
         category = self.get_course_category(analysis['course_title'])
         
@@ -975,7 +984,9 @@ class ComprehensiveCourseSectionAnalysis:
             os.makedirs(category_dir)
         
         # Create course-specific directory within category
-        course_dir = os.path.join(category_dir, f"{analysis['course_number']}_{self.sanitize_filename(analysis['course_title'])}")
+        course_number = self.sanitize_filename(analysis['course_number'])
+        course_title = self.sanitize_filename(analysis['course_title'])
+        course_dir = os.path.join(category_dir, f"{course_number}_{course_title}")
         if not os.path.exists(course_dir):
             os.makedirs(course_dir)
         
@@ -1472,6 +1483,44 @@ class ComprehensiveCourseSectionAnalysis:
         print(f"📄 Generated PDF report: {filename}")
         return filepath
     
+    def create_vertical_table_from_data(self, data, question_type):
+        """Create a compact table, or a privacy notice for sparse data."""
+        if data.get('privacy_suppressed'):
+            return Paragraph(disclosure_suppression_notice(), self.styles['CustomBody'])
+
+        if question_type == 'numeric':
+            table_data = [
+                ['Metric', 'Value'],
+                ['Average', f"{data['mean']:.1f}"],
+                ['Median', f"{data['median']:.1f}"],
+                ['Min', f"{data['min']:.1f}"],
+                ['Max', f"{data['max']:.1f}"],
+                ['Total', str(data['count'])],
+            ]
+            widths = [2.5 * inch, 1.5 * inch]
+        else:
+            table_data = [['Response', 'Count', 'Percentage']]
+            total = data.get('count', 0)
+            for response, count in sorted(
+                data.get('distribution', {}).items(), key=lambda item: str(item[0])
+            ):
+                percentage = (count / total) * 100 if total else 0
+                table_data.append([str(response), str(count), f"{percentage:.1f}%"])
+            if len(table_data) == 1:
+                return Paragraph("No data available", self.styles['CustomBody'])
+            widths = [4 * inch, 1 * inch, 1 * inch]
+
+        table = Table(table_data, colWidths=widths)
+        table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.lightgrey),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('ALIGN', (1, 0), (-1, -1), 'CENTER'),
+            ('FONTSIZE', (0, 0), (-1, -1), 8),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.black),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ]))
+        return table
+
     def create_likert_horizontal_table(self, analysis, category, title):
         """Create a horizontal Likert scale table"""
         if category == 'instructor':

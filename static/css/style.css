@@ -221,6 +221,13 @@ h1, h2, h3, h4, h5 {
 .alert-success { border-left-color: var(--success); }
 .alert-danger { border-left-color: var(--danger); color: var(--danger); }
 
+.notification-toast {
+    top: 20px;
+    right: 20px;
+    z-index: 9999;
+    min-width: 300px;
+}
+
 /* ── Badges ─────────────────────────────────────────────── */
 .badge {
     border-radius: 6px;
@@ -237,6 +244,8 @@ h1, h2, h3, h4, h5 {
     background: var(--bg);
     border: 1px solid var(--border);
 }
+
+.pdf-icon { color: var(--danger); }
 
 .download-item {
     background: var(--bg);

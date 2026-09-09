@@ -1,6 +1,13 @@
 # CourseInsights
 
-A professional course analytics platform that generates individual PDF reports for each course with descriptive filenames and comprehensive analysis. Available as both a command-line tool and a user-friendly web interface.
+A shared-password-gated course-evaluation reporting application intended for
+authorized UBC staff. It converts Qualtrics CSV exports into instructor- and
+section-level PDF reports. The supported production
+deployment is `https://cpp.fly.dev` on one Fly.io Machine in Toronto (`yyz`).
+Railway is disabled.
+
+> Real Qualtrics exports must be processed only through the approved production
+> service. Local and command-line use is for synthetic test data only.
 
 ## Features
 
@@ -17,26 +24,28 @@ A professional course analytics platform that generates individual PDF reports f
 
 ## Quick Start
 
-### Option 1: Web Interface (Recommended)
+### Local development with synthetic data
 
 #### 1. Install Dependencies
 ```bash
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt
 ```
 
-#### 2. Start Web Server
+#### 2. Set development-only credentials and start
 ```bash
-python3 run_web.py
+export APP_PASSWORD='development-only-password'
+export SECRET_KEY='development-only-secret'
+python3 app.py
 ```
 
 #### 3. Open Browser
-Go to: http://localhost:3000
+Go to: http://127.0.0.1:8080
 
-### Option 2: Command Line
+### Command line (synthetic data only)
 
 #### 1. Install Dependencies
 ```bash
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt
 ```
 
 #### 2. Run Analysis
@@ -73,7 +82,8 @@ The system generates:
 ├── start_web.sh                    # Easy startup script (Unix/Mac)
 ├── survey_analyzer.py              # Main analysis system
 ├── run_analysis.py                 # Command-line runner script
-├── requirements.txt                # Python dependencies
+├── requirements.in                 # Direct production dependencies
+├── requirements.txt                # Hash-locked transitive production dependencies
 ├── templates/                      # HTML templates
 │   ├── base.html
 │   ├── index.html
@@ -94,7 +104,8 @@ The system generates:
 ```bash
 python3 run_analysis.py
 ```
-Uses the default CSV file in the `data/` directory with facilitator separation.
+Use only generated/synthetic CSVs. Do not place real survey exports in the
+repository or project `data/` directory.
 
 ### Custom CSV File and Separation Method
 ```bash
@@ -115,9 +126,9 @@ Each group report includes:
 - **Facilitator Performance Analysis**: 7 Likert scale questions
 - **Course Evaluation Analysis**: 7 Likert scale questions  
 - **Course Component Analysis**: 5 usefulness rating questions
-- **Additional Comments**: Student feedback (formatted as bullet points)
+- **Additional Comments**: Redacted student feedback when the response count is at least five
 - **Testimonial Information**: Students willing to provide testimonials
-- **Student Demographics**: Background information
+- **Student Demographics**: Background information when the response count is at least five
 - **Key Performance Indicators**: Summary metrics
 
 **Separation Method Details:**
@@ -135,7 +146,7 @@ Each group report includes:
 
 ## Production configuration
 
-Required environment variables (Railway or Fly.io):
+Required Fly.io secrets:
 
 - `APP_PASSWORD` — shared access password
 - `SECRET_KEY` — Flask session signing key (required in production; the app will not start without it)
@@ -143,10 +154,33 @@ Required environment variables (Railway or Fly.io):
 Optional:
 
 - `MAX_FILE_AGE_SECONDS` — orphaned report cleanup window (default `3600`)
-- `MIN_RESPONSE_THRESHOLD` — suppress comments/demographics below this response count (default `5`)
+- `MIN_RESPONSE_THRESHOLD` — may raise, but cannot lower, the privacy floor of `5`
 
-**Canada hosting (Fly.io Toronto):** from a local Terminal run `./deploy_canada.sh`. That creates the app in region `yyz` (Toronto), sets secrets, and deploys. Confirm `fly status` shows region `yyz`.
+The Fly configuration keeps one Machine running in `yyz` so the periodic
+retention janitor can enforce the one-hour cleanup limit. Production runs as an
+unprivileged container user and has no database, object store, Fly Volume, or
+application backup.
 
-Staff sign in with their UBC CWL / staff identifier plus the shared password. Uploaded CSVs are deleted immediately after processing. Generated reports are deleted after download.
+Staff sign in with a typed UBC CWL/staff identifier plus the shared password.
+The identifier is an interim accountability field, not verified CWL SSO.
+Uploaded CSVs are deleted immediately after processing. Generated reports are
+deleted when a download response is prepared, on discard, or by the one-hour
+periodic sweep.
+
+## Security verification
+
+```bash
+python3 -m unittest discover -s tests -v
+pip-audit -r requirements.txt
+bandit -r app.py privacy_controls.py survey_analyzer.py comprehensive_course_section_analysis.py
+```
+
+When a direct production dependency changes, regenerate the lock with
+`pip-compile --generate-hashes --strip-extras --allow-unsafe --output-file=requirements.txt requirements.in`.
+The GitHub workflow also builds the production image, emits an SPDX SBOM, and
+fails on fixed high/critical container vulnerabilities.
+
+See `SECURITY.md` for incident handling and
+`pia/CourseInsights_PIA_Responses_2026-09-09.pdf` for the current PIA package.
 
 

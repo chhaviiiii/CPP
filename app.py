@@ -6,10 +6,13 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
+import ipaddress
+import json
 import os
 import sys
 import shutil
 import time
+import tempfile
 import zipfile
 import io
 import re
@@ -17,6 +20,10 @@ import uuid
 import secrets
 import logging
 import contextlib
+import csv
+import hashlib
+import hmac
+import threading
 from datetime import timedelta
 from functools import wraps
 from survey_analyzer import SurveyAnalysisPDFSystem
@@ -25,25 +32,44 @@ from comprehensive_course_section_analysis import ComprehensiveCourseSectionAnal
 logging.basicConfig(level=logging.WARNING)
 log = logging.getLogger(__name__)
 
-IS_PRODUCTION = any(
-    os.environ.get(name)
-    for name in ('RAILWAY_ENVIRONMENT', 'FLY_APP_NAME', 'FLY_MACHINE_ID')
+IS_PRODUCTION = (
+    os.environ.get('APP_ENV', '').lower() == 'production'
+    or any(os.environ.get(name) for name in ('RAILWAY_ENVIRONMENT', 'FLY_APP_NAME', 'FLY_MACHINE_ID'))
 )
 if IS_PRODUCTION:
     # Prevent framework tracebacks (which can echo row values) from reaching logs.
     sys.tracebacklimit = 0
 
+# Files created by the application are private to the container user.
+os.umask(0o077)
+
 # Age (seconds) after which orphaned uploads/results in /tmp are swept.
-MAX_FILE_AGE = int(os.environ.get('MAX_FILE_AGE_SECONDS', '3600'))
+try:
+    MAX_FILE_AGE = max(300, min(int(os.environ.get('MAX_FILE_AGE_SECONDS', '3600')), 86400))
+except ValueError:
+    MAX_FILE_AGE = 3600
 
 app = Flask(__name__)
-app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
-app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50 MB
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)
+app.config['MAX_CONTENT_LENGTH'] = 20 * 1024 * 1024  # 20 MB
+app.config['SESSION_COOKIE_NAME'] = (
+    '__Host-courseinsights_session' if IS_PRODUCTION else 'courseinsights_session'
+)
+app.config['SESSION_COOKIE_PATH'] = '/'
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_SECURE'] = IS_PRODUCTION
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(hours=2)
+app.config['SESSION_REFRESH_EACH_REQUEST'] = False
 app.config['PROPAGATE_EXCEPTIONS'] = False
+if IS_PRODUCTION:
+    app.config['TRUSTED_HOSTS'] = [
+        host.strip()
+        for host in os.environ.get(
+            'TRUSTED_HOSTS', 'cpp.fly.dev'
+        ).split(',')
+        if host.strip()
+    ]
 
 if IS_PRODUCTION:
     secret = os.environ.get('SECRET_KEY', '')
@@ -53,19 +79,36 @@ if IS_PRODUCTION:
 else:
     app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 
+
+def rate_limit_key():
+    """Use Fly's authenticated client-IP header, with a safe local fallback."""
+    if IS_PRODUCTION:
+        candidate = request.headers.get('Fly-Client-IP', '')
+        try:
+            return str(ipaddress.ip_address(candidate))
+        except ValueError:
+            pass
+    return get_remote_address()
+
+
 limiter = Limiter(
-    get_remote_address,
+    rate_limit_key,
     app=app,
     default_limits=[],
     storage_uri='memory://',
 )
 
-TMP            = '/tmp'
+TMP            = tempfile.gettempdir()
 UPLOAD_FOLDER  = os.path.join(TMP, 'ci_uploads')
 RESULTS_FOLDER = os.path.join(TMP, 'ci_results')
 
 ALLOWED_EXTENSIONS   = {'csv'}
 VALID_ANALYSIS_TYPES = {'instructor_section_reports', 'course_section_analysis_report'}
+MAX_CSV_ROWS = 10000
+MAX_CSV_COLUMNS = 250
+MAX_REPORT_COUNT = 100
+MAX_RESULTS_BYTES = 75 * 1024 * 1024
+REPORT_MANIFEST = 'manifest.json'
 _UUID_RE = re.compile(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', re.I
 )
@@ -82,20 +125,49 @@ def audit(action, **fields):
     log.warning('AUDIT action=%s operator=%s %s', action, operator, extra)
 
 
+CSRF_SESSION_KEY = '_csrf_token'
+
+
+def csrf_token():
+    token = session.get(CSRF_SESSION_KEY)
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session[CSRF_SESSION_KEY] = token
+    return token
+
+
+app.jinja_env.globals['csrf_token'] = csrf_token
+
+
+@app.before_request
+def protect_csrf():
+    if request.method != 'POST':
+        return None
+    expected = session.get(CSRF_SESSION_KEY, '')
+    supplied = request.form.get('_csrf_token', '') or request.headers.get('X-CSRF-Token', '')
+    if not expected or not supplied or not secrets.compare_digest(expected, supplied):
+        audit('csrf_failed')
+        return 'Invalid or expired form. Reload the page and try again.', 400
+    return None
+
+
 # ── Security headers ──────────────────────────────────────────────────────────
 @app.after_request
 def set_security_headers(response):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options']        = 'DENY'
-    response.headers['X-XSS-Protection']       = '1; mode=block'
     response.headers['Referrer-Policy']        = 'no-referrer'
     response.headers['Cache-Control']          = 'no-store'
-    response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+    response.headers['Cross-Origin-Opener-Policy'] = 'same-origin'
+    response.headers['Cross-Origin-Resource-Policy'] = 'same-origin'
+    if IS_PRODUCTION:
+        response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
     response.headers['Permissions-Policy']     = 'geolocation=(), microphone=(), camera=()'
     response.headers['Content-Security-Policy'] = (
         "default-src 'self'; script-src 'self'; "
-        "style-src 'self' 'unsafe-inline'; "
+        "style-src 'self'; "
         "font-src 'self'; img-src 'self' data:; base-uri 'none'; "
+        "connect-src 'self'; object-src 'none'; frame-src 'none'; "
         "form-action 'self'; frame-ancestors 'none'"
     )
     return response
@@ -109,6 +181,11 @@ def handle_unexpected_error(exc):
     return 'An internal error occurred.', 500
 
 
+@app.errorhandler(413)
+def upload_too_large(_exc):
+    return 'Upload exceeds the 20 MB limit.', 413
+
+
 @app.before_request
 def _sweep_on_request():
     if request.path != '/health':
@@ -117,13 +194,33 @@ def _sweep_on_request():
 
 # ── Password gate ─────────────────────────────────────────────────────────────
 APP_PASSWORD = os.environ.get('APP_PASSWORD', '')
+if IS_PRODUCTION and not APP_PASSWORD:
+    raise RuntimeError('APP_PASSWORD must be set in production.')
+
+
+def credential_version():
+    key = str(app.secret_key).encode('utf-8')
+    return hmac.new(key, APP_PASSWORD.encode('utf-8'), hashlib.sha256).hexdigest()
+
+
+def authenticated_session():
+    stored_version = session.get('credential_version', '')
+    return bool(
+        APP_PASSWORD
+        and session.get('authenticated')
+        and session.get('operator')
+        and stored_version
+        and secrets.compare_digest(stored_version, credential_version())
+    )
+
 
 def login_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         if not APP_PASSWORD:
             return 'Application is not configured for access.', 503
-        if not session.get('authenticated') or not session.get('operator'):
+        if not authenticated_session():
+            session.clear()
             return redirect(url_for('login'))
         return f(*args, **kwargs)
     return decorated
@@ -143,6 +240,7 @@ def login():
             session.permanent = True
             session['authenticated'] = True
             session['operator'] = operator
+            session['credential_version'] = credential_version()
             audit('login')
             return redirect('/')
         audit('login_failed', operator=operator)
@@ -150,9 +248,9 @@ def login():
     return render_template('login.html')
 
 
-@app.route('/logout')
+@app.route('/logout', methods=['POST'])
 def logout():
-    if session.get('authenticated'):
+    if authenticated_session():
         audit('logout')
     session.clear()
     return redirect('/')
@@ -168,9 +266,39 @@ def health():
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
+
+def valid_csv_content(path):
+    """Reject empty, binary, oversized-structure, or disguised uploads."""
+    try:
+        if not 0 < os.path.getsize(path) <= app.config['MAX_CONTENT_LENGTH']:
+            return False
+        with open(path, 'rb') as uploaded:
+            sample = uploaded.read(8192)
+        if sample.startswith((b'PK\x03\x04', b'%PDF-', b'\x7fELF', b'MZ')):
+            return False
+        if b'\x00' in sample:
+            return False
+        decoded = sample.decode('utf-8-sig')
+        if ',' not in decoded:
+            return False
+
+        with open(path, encoding='utf-8-sig', newline='') as uploaded:
+            reader = csv.reader(uploaded)
+            header = next(reader, [])
+            if not 2 <= len(header) <= MAX_CSV_COLUMNS:
+                return False
+            for row_number, row in enumerate(reader, start=1):
+                if row_number > MAX_CSV_ROWS or len(row) > MAX_CSV_COLUMNS:
+                    return False
+        return True
+    except (csv.Error, OSError, UnicodeDecodeError):
+        return False
+
+
 def sweep_stale_files():
     """Remove uploads/results older than MAX_FILE_AGE (crash / abandoned-session cleanup)."""
     cutoff = time.time() - MAX_FILE_AGE
+    removed = 0
     for folder in (UPLOAD_FOLDER, RESULTS_FOLDER):
         try:
             for entry in os.scandir(folder):
@@ -180,18 +308,34 @@ def sweep_stale_files():
                             shutil.rmtree(entry.path, ignore_errors=True)
                         else:
                             os.remove(entry.path)
+                        if not os.path.exists(entry.path):
+                            removed += 1
                 except OSError:
                     pass
         except OSError:
             pass
+    if removed:
+        log.warning('RETENTION removed_entries=%s', removed)
+    return removed
+
+
+def stale_file_janitor():
+    """Enforce the retention limit even when no user requests arrive."""
+    while True:
+        time.sleep(60)
+        sweep_stale_files()
+
+
+if IS_PRODUCTION:
+    threading.Thread(
+        target=stale_file_janitor,
+        name='courseinsights-retention-janitor',
+        daemon=True,
+    ).start()
+
 
 def valid_session_id(sid):
     return bool(_UUID_RE.match(sid))
-
-def clear_all_sessions():
-    for folder in (RESULTS_FOLDER, UPLOAD_FOLDER):
-        shutil.rmtree(folder, ignore_errors=True)
-        os.makedirs(folder, exist_ok=True)
 
 def move_pdfs(source_folder, dest_folder):
     if not os.path.exists(source_folder):
@@ -226,12 +370,82 @@ def delete_session_folder(sid):
         delete_path(folder)
 
 
+def manifest_path(sid):
+    return safe_session_path(sid, REPORT_MANIFEST)
+
+
+def write_report_manifest(sid, records):
+    path = manifest_path(sid)
+    temporary = f'{path}.tmp'
+    with open(temporary, 'w', encoding='utf-8') as manifest:
+        json.dump(records, manifest, ensure_ascii=True)
+    os.replace(temporary, path)
+
+
+def load_report_manifest(sid):
+    path = manifest_path(sid)
+    try:
+        with open(path, encoding='utf-8') as manifest:
+            records = json.load(manifest)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(records, list):
+        return []
+    return [
+        record for record in records
+        if isinstance(record, dict)
+        and valid_session_id(str(record.get('id', '')))
+        and isinstance(record.get('download_name'), str)
+        and os.path.basename(record['download_name']) == record['download_name']
+        and '\r' not in record['download_name']
+        and '\n' not in record['download_name']
+    ]
+
+
+def prepare_report_manifest(sid, pdf_files):
+    folder = safe_session_path(sid)
+    records = []
+    for download_name in pdf_files:
+        report_id = str(uuid.uuid4())
+        source = os.path.join(folder, download_name)
+        destination = os.path.join(folder, f'{report_id}.pdf')
+        os.replace(source, destination)
+        records.append({'id': report_id, 'download_name': os.path.basename(download_name)})
+    write_report_manifest(sid, records)
+    return records
+
+
+def report_record(sid, report_id):
+    for record in load_report_manifest(sid):
+        if secrets.compare_digest(record['id'], report_id):
+            return record
+    return None
+
+
+def delete_report_record(sid, report_id):
+    records = [
+        record for record in load_report_manifest(sid)
+        if not secrets.compare_digest(record['id'], report_id)
+    ]
+    if records:
+        write_report_manifest(sid, records)
+    else:
+        delete_session_folder(sid)
+        session.pop('result_sid', None)
+
+
+def owns_result_session(sid):
+    owned_sid = session.get('result_sid', '')
+    return bool(owned_sid and secrets.compare_digest(owned_sid, sid))
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 @app.route('/')
 def index():
     if not APP_PASSWORD:
         return 'Application is not configured for access.', 503
-    if not session.get('authenticated') or not session.get('operator'):
+    if not authenticated_session():
+        session.clear()
         return render_template('login.html')
     return render_template('index.html')
 
@@ -258,29 +472,35 @@ def upload_file():
         return redirect('/')
 
     file_path = None
+    output_dir = None
+    sid = None
     try:
-        clear_all_sessions()
-
         sid = str(uuid.uuid4())
         session_folder = os.path.join(RESULTS_FOLDER, sid)
-        os.makedirs(session_folder, exist_ok=True)
+        os.makedirs(session_folder, mode=0o700, exist_ok=False)
+        session['result_sid'] = sid
 
         # Store the upload under a random name so instructor/course names in the
         # original filename are never written to disk or logs.
         file_path = os.path.join(UPLOAD_FOLDER, sid + '.csv')
         file.save(file_path)
+        if not valid_csv_content(file_path):
+            delete_session_folder(sid)
+            session.pop('result_sid', None)
+            flash('The upload must be a non-empty UTF-8 Qualtrics CSV file.')
+            return redirect('/')
         audit('upload', analysis_type=analysis_type, session=sid)
 
         # Analyzer print() calls can include instructor names; keep them off logs.
         with contextlib.redirect_stdout(io.StringIO()):
             if analysis_type == 'instructor_section_reports':
-                output_dir = os.path.join(TMP, 'analysis_pdf_reports')
+                output_dir = os.path.join(TMP, 'analysis_pdf_reports', sid)
                 analyzer = SurveyAnalysisPDFSystem(file_path, 'facilitator')
                 analyzer.output_dir = output_dir
                 analyzer.generate_all_pdf_reports()
                 move_pdfs(output_dir, session_folder)
             else:
-                output_dir = os.path.join(TMP, 'course_section_analysis_reports')
+                output_dir = os.path.join(TMP, 'course_section_analysis_reports', sid)
                 analyzer = ComprehensiveCourseSectionAnalysis([file_path], filter_sections=None)
                 analyzer.base_output_dir = output_dir
                 analyzer.generate_all_section_reports()
@@ -288,38 +508,62 @@ def upload_file():
 
         pdf_files = sorted(f for f in os.listdir(session_folder) if f.endswith('.pdf'))
         if not pdf_files:
+            delete_session_folder(sid)
+            session.pop('result_sid', None)
             flash('No reports were generated. Please check your CSV file format.')
             return redirect('/')
+        result_bytes = sum(
+            os.path.getsize(os.path.join(session_folder, name))
+            for name in pdf_files
+        )
+        if len(pdf_files) > MAX_REPORT_COUNT or result_bytes > MAX_RESULTS_BYTES:
+            raise ValueError('Generated report set exceeds application limits')
+        report_records = prepare_report_manifest(sid, pdf_files)
 
         audit('reports_generated', analysis_type=analysis_type, session=sid,
-              report_count=len(pdf_files))
+              report_count=len(report_records))
         return render_template('results.html',
                                session_id=sid,
-                               pdf_files=pdf_files,
-                               total_files=len(pdf_files),
+                               reports=report_records,
+                               total_files=len(report_records),
                                analysis_type=analysis_type)
 
     except Exception:
         log.error('Upload processing failed (%s)', type(sys.exc_info()[1]).__name__)
         audit('upload_failed', analysis_type=analysis_type)
+        if sid:
+            delete_session_folder(sid)
+            if session.get('result_sid') == sid:
+                session.pop('result_sid', None)
         flash('Error processing file. Please confirm the CSV is a Qualtrics '
               'label export and try again.')
         return redirect('/')
     finally:
+        if output_dir:
+            delete_path(output_dir)
         if file_path and os.path.exists(file_path):
             try:
                 os.remove(file_path)
             except OSError:
                 pass
+        if sid and not os.path.isdir(safe_session_path(sid)):
+            if session.get('result_sid') == sid:
+                session.pop('result_sid', None)
 
 
-@app.route('/download/<sid>/<filename>')
+@app.route('/download/<sid>/<report_id>')
 @login_required
-def download_file(sid, filename):
-    if not valid_session_id(sid):
+def download_file(sid, report_id):
+    if not valid_session_id(sid) or not owns_result_session(sid):
         flash('Invalid request.')
         return redirect('/')
-    file_path = safe_session_path(sid, filename)
+    if request.method == 'HEAD' or not valid_session_id(report_id):
+        return 'Method not allowed.', 405
+    record = report_record(sid, report_id)
+    if not record:
+        flash('File not found.')
+        return redirect('/')
+    file_path = safe_session_path(sid, f'{report_id}.pdf')
     if not file_path or not os.path.isfile(file_path):
         flash('File not found.')
         return redirect('/')
@@ -328,42 +572,47 @@ def download_file(sid, filename):
     @after_this_request
     def _delete_after_download(response):
         delete_path(file_path)
-        folder = safe_session_path(sid)
-        try:
-            if folder and os.path.isdir(folder) and not os.listdir(folder):
-                delete_path(folder)
-        except OSError:
-            pass
+        delete_report_record(sid, report_id)
         return response
 
-    return send_file(file_path, as_attachment=True)
+    return send_file(
+        file_path,
+        as_attachment=True,
+        download_name=record['download_name'],
+        mimetype='application/pdf',
+    )
 
 
 @app.route('/download-all/<sid>')
 @login_required
 def download_all(sid):
-    if not valid_session_id(sid):
+    if not valid_session_id(sid) or not owns_result_session(sid):
         flash('Invalid request.')
         return redirect('/')
+    if request.method == 'HEAD':
+        return 'Method not allowed.', 405
     session_folder = safe_session_path(sid)
     if not session_folder or not os.path.isdir(session_folder):
         flash('Results not found.')
         return redirect('/')
-    pdf_files = sorted(f for f in os.listdir(session_folder) if f.endswith('.pdf'))
-    if not pdf_files:
+    records = load_report_manifest(sid)
+    if not records:
         flash('No reports found.')
         return redirect('/')
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
-        for name in pdf_files:
-            zf.write(os.path.join(session_folder, name), name)
+        for record in records:
+            source = os.path.join(session_folder, f"{record['id']}.pdf")
+            if os.path.isfile(source):
+                zf.write(source, record['download_name'])
     buf.seek(0)
-    audit('download_all', session=sid, report_count=len(pdf_files))
+    audit('download_all', session=sid, report_count=len(records))
 
     @after_this_request
     def _delete_session(response):
         delete_session_folder(sid)
+        session.pop('result_sid', None)
         return response
 
     return send_file(buf,
@@ -372,15 +621,16 @@ def download_all(sid):
                      mimetype='application/zip')
 
 
-@app.route('/discard/<sid>', methods=['POST', 'GET'])
+@app.route('/discard/<sid>', methods=['POST'])
 @login_required
 def discard_session(sid):
-    if valid_session_id(sid):
+    if valid_session_id(sid) and owns_result_session(sid):
         delete_session_folder(sid)
+        session.pop('result_sid', None)
         audit('discard', session=sid)
     return redirect('/')
 
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 8080))
-    app.run(debug=False, host='0.0.0.0', port=port)
+    app.run(debug=False, host=os.environ.get('HOST', '127.0.0.1'), port=port)

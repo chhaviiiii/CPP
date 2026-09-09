@@ -8,6 +8,7 @@ import pandas as pd
 import numpy as np
 from collections import Counter
 import os
+import re
 from datetime import datetime
 from reportlab.lib.pagesizes import letter, A4
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
@@ -16,7 +17,9 @@ from reportlab.lib.units import inch
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT, TA_JUSTIFY
 from privacy_controls import (
+    apply_disclosure_controls,
     below_threshold,
+    disclosure_suppression_notice,
     suppression_notice,
     sanitize_comment,
     scrub_direct_identifiers,
@@ -156,6 +159,10 @@ class SurveyAnalysisPDFSystem:
         
         # Handle different CSV structures
         self.standardize_columns()
+        if 'ResponseId' in self.df.columns:
+            response_ids = self.df['ResponseId']
+            keep = response_ids.isna() | ~response_ids.duplicated(keep='first')
+            self.df = self.df[keep].reset_index(drop=True)
         self.df = scrub_direct_identifiers(self.df)
 
         print(f"✅ Loaded {len(self.df)} survey responses")
@@ -758,6 +765,8 @@ class SurveyAnalysisPDFSystem:
     
     def create_vertical_table_from_data(self, data, question_type):
         """Create a vertical table layout from response data"""
+        if data.get('privacy_suppressed'):
+            return Paragraph(disclosure_suppression_notice(), self.styles['CustomBody'])
         if question_type == 'categorical':
             # Define all possible response options for different question types
             all_options = self.get_all_response_options(data['question'])
@@ -1125,29 +1134,45 @@ class SurveyAnalysisPDFSystem:
         
         return KeepTogether(content)
     
+    @staticmethod
+    def sanitize_filename_component(value, fallback='report'):
+        """Return a bounded filename component with no path semantics."""
+        cleaned = re.sub(r'[^A-Za-z0-9._-]+', '_', str(value))
+        cleaned = cleaned.strip('._-')
+        return (cleaned or fallback)[:80]
+
     def create_descriptive_filename(self, analysis):
         """Create a descriptive filename based on course metadata"""
         from datetime import datetime
         
         # Start with facilitator name
-        facilitator_name = analysis['group_name'].replace(' ', '_').replace(',', '').replace(':', '').replace('/', '_')
+        facilitator_name = self.sanitize_filename_component(analysis['group_name'], 'facilitator')
         
         # Get course information
         course_info = []
         
         # Add course number if available
         if analysis.get('course_numbers'):
-            course_numbers = [str(num) for num in analysis['course_numbers']]
+            course_numbers = [
+                self.sanitize_filename_component(num, 'unknown')
+                for num in analysis['course_numbers']
+            ]
             course_info.append(f"Course{'-'.join(course_numbers)}")
         
         # Add section number if available
         if analysis.get('section_numbers'):
-            section_numbers = [str(sec) for sec in analysis['section_numbers']]
+            section_numbers = [
+                self.sanitize_filename_component(sec, 'unknown')
+                for sec in analysis['section_numbers']
+            ]
             course_info.append(f"Sec{'-'.join(section_numbers)}")
         
         # Add course code if available
         if analysis.get('course_codes'):
-            course_codes = [str(code) for code in analysis['course_codes']]
+            course_codes = [
+                self.sanitize_filename_component(code, 'unknown')
+                for code in analysis['course_codes']
+            ]
             course_info.append(f"Code{'-'.join(course_codes)}")
         
         # Add course title (shortened) if available
@@ -1156,32 +1181,22 @@ class SurveyAnalysisPDFSystem:
             # Shorten course title to avoid very long filenames
             if len(course_title) > 20:
                 course_title = course_title[:20] + "..."
-            course_title = course_title.replace(' ', '_').replace(',', '').replace(':', '').replace('/', '_')
+            course_title = self.sanitize_filename_component(course_title, 'course')
             course_info.append(course_title)
         
         # Add date information if available
         date_info = []
         if analysis.get('start_dates'):
-            try:
-                # Try to parse and format the start date
-                start_date = analysis['start_dates'][0]
-                if isinstance(start_date, str) and len(start_date) >= 4:
-                    # Extract year if available
-                    if start_date[:4].isdigit():
-                        date_info.append(f"Start{start_date[:4]}")
-            except:
-                pass
+            start_date = analysis['start_dates'][0]
+            if isinstance(start_date, str) and len(start_date) >= 4:
+                if start_date[:4].isdigit():
+                    date_info.append(f"Start{start_date[:4]}")
         
         if analysis.get('end_dates'):
-            try:
-                # Try to parse and format the end date
-                end_date = analysis['end_dates'][0]
-                if isinstance(end_date, str) and len(end_date) >= 4:
-                    # Extract year if available
-                    if end_date[:4].isdigit():
-                        date_info.append(f"End{end_date[:4]}")
-            except:
-                pass
+            end_date = analysis['end_dates'][0]
+            if isinstance(end_date, str) and len(end_date) >= 4:
+                if end_date[:4].isdigit():
+                    date_info.append(f"End{end_date[:4]}")
         
         # If no specific dates, use current year
         if not date_info:
@@ -1257,6 +1272,10 @@ class SurveyAnalysisPDFSystem:
     
     def generate_group_pdf(self, analysis):
         """Generate PDF report for a group (facilitator, course title, or course code)"""
+        apply_disclosure_controls(
+            analysis,
+            demographic_codes={'Q17', 'Q18', 'Q19', 'Q20', 'Q21', 'Q22', 'Q24'},
+        )
         filename = self.create_descriptive_filename(analysis)
         filepath = os.path.join(self.output_dir, filename)
         

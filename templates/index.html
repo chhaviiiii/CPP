@@ -21,6 +21,7 @@
             </div>
             <div class="card-body">
                 <form action="{{ url_for('upload_file') }}" method="post" enctype="multipart/form-data" id="uploadForm">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
 
                     <!-- Drop Zone -->
                     <div class="mb-4">
@@ -88,7 +89,7 @@
                 <p class="text-muted small mt-3 mb-0">
                     <i class="fas fa-info-circle me-1"></i>
                     Uploaded CSVs are deleted immediately after processing. Generated reports
-                    are deleted after download or within one hour. Comments and demographics
+                    are deleted when a download response is prepared or within one hour. Comments and demographics
                     are omitted when a report has fewer than 5 responses.
                 </p>
             </div>
