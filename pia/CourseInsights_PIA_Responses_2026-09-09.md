@@ -25,7 +25,7 @@ The production workload runs on one Fly.io Machine configured in Toronto (`yyz`)
 
 Qualtrics exports and generated reports should be treated as **High Risk personal information** under UBC Information Security Standard U1. The proposed service classification is **Medium Risk Electronic Service**, subject to confirmation by the Faculty ISO and UBC Cybersecurity.
 
-The main residual risks are historical survey/report files retained in Git history pending incident-directed eradication, the shared application password instead of individual CWL authentication, possible re-identification in verbatim comments, provider/operator access during the brief processing window, downloaded-report copies outside the application, and Fly.io platform logs/control-plane metadata whose storage location is not established by the Toronto Machine placement alone.
+The main residual risks are historical survey/report objects still retained by GitHub's read-only pull-request refs/cache after all branch histories were rewritten, the shared application password instead of individual CWL authentication, possible re-identification in verbatim comments, provider/operator access during the brief processing window, downloaded-report copies outside the application, and Fly.io platform logs/control-plane metadata whose storage location is not established by the Toronto Machine placement alone.
 
 ---
 
@@ -228,7 +228,7 @@ Development has been performed locally on the developer's workstation. Productio
 
 The repository includes synthetic sample-report generators. The current `.gitignore` and `.dockerignore` exclude CSV, PDF, and `data/` content.
 
-**Historical-data finding (identified 9 September 2026):** earlier Git commits contain deleted Qualtrics CSVs and generated instructor reports. Removing them from the current working tree did not remove their historical Git blobs. The repository is private, but anyone with repository access or an older clone may still be able to retrieve them. This must be treated as a potential privacy incident and remediated under UBC direction; it cannot be represented as ordinary completed deletion.
+**Historical-data finding (identified 9 September 2026):** earlier Git commits contained deleted Qualtrics CSVs and generated instructor reports. On 9 September, all four branch histories were rewritten and atomically force-pushed; branch verification found no affected path. GitHub's immutable `refs/pull/*` for older closed/merged pull requests still retain the old commits, however, and the old commit API remains accessible. GitHub Support purge and old-clone replacement remain required before eradication is complete.
 
 Project-tree copies of Qualtrics exports and a derived summary were removed on 7 September 2026.
 
@@ -321,7 +321,7 @@ Fly's public subprocessor list includes hosting, observability, support, securit
 
 The application itself does not call analytics, telemetry, AI/LLM, email, monitoring, or other external APIs. Front-end assets are self-hosted and the Content Security Policy restricts loading to the application origin.
 
-The sole production runtime provider is Fly.io and its disclosed subprocessors. GitHub hosts source code and CI metadata and is not part of the intended live survey-processing flow. However, historical commits contain survey/report artifacts and therefore GitHub must be included in the incident/remediation and data-flow record until those objects are eradicated and verified. Railway is disabled.
+The sole production runtime provider is Fly.io and its disclosed subprocessors. GitHub hosts source code and CI metadata and is not part of the intended live survey-processing flow. Historical survey/report artifacts have been removed from all branch histories, but GitHub must remain in the incident/remediation and data-flow record until Support removes the affected read-only pull refs/cached objects and the purge is independently verified. Railway is disabled.
 
 ---
 
@@ -361,7 +361,7 @@ The repository's previous CodeQL job could not publish results because GitHub co
 
 ## 21. How are source control, privileged access, and incident records managed?
 
-Source code is in the private GitHub repository `chhaviiiii/CPP`. Historical commits contain survey/report artifacts pending incident-directed history remediation. The current repository and Fly application are still under developer-controlled accounts pending institutional handover. Dependabot and the security workflow are enabled. Branch protection remains to be enabled after a UBC co-owner is added.
+Source code is in the private GitHub repository `chhaviiiii/CPP`. All branch histories were rewritten to remove historical survey/report artifacts; GitHub pull-ref/cache purge remains pending. The current repository and Fly application are still under developer-controlled accounts pending institutional handover. Dependabot and the security workflow are enabled. Branch protection remains to be enabled after a UBC co-owner is added.
 
 Available records include:
 
@@ -370,7 +370,7 @@ Available records include:
 - seven days of searchable Fly application logs according to current public documentation; and
 - application audit events containing operator identifier, action, and session UUID.
 
-**Open action:** complete approved Git-history eradication and access/clone review; transfer GitHub and Fly.io administration to UBC-managed accounts; require MFA; enable branch protection with one approval and no force pushes; minimize memberships; rotate secrets after transfer; confirm the revised security workflow remains passing; and name an incident contact.
+**Open action:** obtain GitHub Support purge confirmation and complete access/clone review; transfer GitHub and Fly.io administration to UBC-managed accounts; require MFA; enable branch protection with one approval and no force pushes; minimize memberships; rotate secrets after transfer; confirm the revised security workflow remains passing; and name an incident contact.
 
 ---
 
@@ -398,7 +398,7 @@ Available records include:
 | Production `SECRET_KEY` requirement | Implemented |
 | Fly.io Toronto deployment | Implemented and verified |
 | Railway processing | Disabled |
-| Historical survey/report blobs in Git | Potential privacy incident; approved eradication and clone/access review required |
+| Historical survey/report blobs in Git | Removed from all branches; GitHub read-only pull-ref/cache purge and clone review pending |
 | CWL SSO | Not implemented |
 | UBC ownership and provider handover | Open |
 | Vendor due diligence and UBC approvals | Open |
@@ -426,9 +426,10 @@ The technical operator accepts accountability for GitHub and Fly.io administrati
 
 ## A2. GitHub and Fly.io handover
 
-- [ ] Notify the business owner and UBC privacy/security contact about historical survey/report blobs before rewriting history.
-- [ ] Identify affected paths/commits, repository access, forks, clones, caches, and backups without unnecessarily copying the personal information.
-- [ ] Obtain approval for a coordinated all-branches/tags history rewrite and GitHub cache cleanup.
+- [ ] Notify the business owner and UBC privacy/security contact about the historical survey/report blobs and completed branch rewrite.
+- [x] Identify affected paths/commits, current repository access, forks, branches, and pull refs without unnecessarily copying the personal information.
+- [x] Rewrite and force-push all branch histories after explicit repository-owner authorization.
+- [ ] Ask GitHub Support to remove the affected read-only pull refs/cached objects and verify a fresh mirror.
 - [ ] Require collaborators to delete or replace old clones; verify affected Git objects are no longer reachable.
 - [ ] Create or identify UBC-managed GitHub and Fly.io accounts/organization.
 - [ ] Add the UBC technical operator and confirm access.
@@ -534,6 +535,7 @@ Attach:
 
 - this completed and signed document;
 - completed Git-history incident/remediation record;
+- GitHub Support sensitive-data purge request and closure confirmation;
 - signed CourseInsights report-handling procedure;
 - technical evidence record dated 9 September 2026;
 - Fly.io DPA and SOC 2 Type 2 report;

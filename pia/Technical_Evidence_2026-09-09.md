@@ -52,6 +52,13 @@ restrictive Permissions Policy.
 ## Privacy-incident evidence
 
 A path-only Git-history inventory found 31 historical sensitive paths (8 CSV,
-23 PDF). GitHub reported one collaborator, no forks, two branches, and no tags
-at collection time. See `Git_History_Incident_Remediation.md`. No history
-rewrite was performed without explicit approval.
+23 PDF). After explicit repository-owner authorization, all four current branch
+histories were rewritten and atomically force-pushed. Local and GitHub branch
+checks show no affected path, GitHub reports one collaborator and no forks, and
+the approved PIA PDF remains present.
+
+GitHub's read-only pull refs for older pull requests still retain historical
+commits. The API rejected ref deletion because `refs/pull/*` is read-only, and a
+fresh mirror still receives the affected objects through those refs. GitHub
+Support purge and subsequent fresh-mirror verification remain required. See
+`Git_History_Incident_Remediation.md`.

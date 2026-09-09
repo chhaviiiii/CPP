@@ -38,8 +38,9 @@ path during PIA close-out.
 
 The historical survey/report objects documented in
 `pia/Git_History_Incident_Remediation.md` are a current potential privacy
-incident. Do not force-push or destroy old clones until the incident/privacy
-lead approves the evidence-preservation and eradication sequence.
+incident. Branch histories were rewritten on 9 September 2026 after repository-
+owner authorization. Do not reuse an old clone or merge an old branch. GitHub
+Support pull-ref/cache purge and UBC incident/privacy review remain required.
 
 ## Routine security operations
 

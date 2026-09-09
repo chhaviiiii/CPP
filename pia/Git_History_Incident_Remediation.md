@@ -1,7 +1,7 @@
 # CourseInsights Git-history incident/remediation record
 
 **Detected:** 9 September 2026  
-**Status:** Potential privacy incident; destructive eradication not yet authorized  
+**Status:** Branch histories rewritten; GitHub pull refs/cache purge and incident closure pending
 **Business owner:** Neha Shivhare  
 **Repository:** private GitHub repository `chhaviiiii/CPP`
 
@@ -15,15 +15,36 @@ A path-only inventory found 31 historical sensitive paths: 8 CSV paths and
 23 PDF paths. This record intentionally does not reproduce filenames or file
 contents.
 
-At the time of review, the GitHub API reported:
+Before the rewrite, the GitHub API reported:
 
 - one repository collaborator (`chhaviiiii`);
 - no GitHub forks;
-- two remote branches (`main` and `flyio-new-files`); and
+- four remote branches after Dependabot opened two update branches; and
 - no tags.
 
 Local/offline clones, platform caches, backups, and previously downloaded copies
 cannot be ruled out from repository metadata alone.
+
+## Rewrite performed
+
+On 9 September 2026, after explicit repository-owner authorization:
+
+1. `git-filter-repo` 2.47.0 removed `data/`, `results/`,
+   `analysis_pdf_reports/`, and `test_data.csv` from every local branch.
+2. Rewritten `main`, `flyio-new-files`, and both Dependabot branches were
+   atomically force-pushed using explicit force-with-lease values.
+3. Local repacking removed the old commit objects; the old `main` commit is no
+   longer available in the local object database.
+4. GitHub branch APIs show only rewritten branch tips and no forks.
+5. The approved PIA PDF under `pia/` was preserved.
+
+GitHub's read-only `refs/pull/*` still advertise historical commits for closed
+or merged pull requests 1–21 and 23. GitHub rejected an attempted API deletion
+with `refs/pull/* is read-only`, and the old commit remains accessible through
+the GitHub commit API. Therefore a fresh `--mirror` clone still receives the
+affected objects through those pull refs even though no branch contains them.
+GitHub Support must remove the pull refs/cached objects before eradication can
+be considered complete.
 
 ## Immediate actions
 
@@ -36,22 +57,15 @@ cannot be ruled out from repository metadata alone.
    incident lead.
 5. Decide whether notification or other privacy-breach handling is required.
 
-## Approved eradication procedure
+## Remaining eradication procedure
 
-Run only after the incident lead approves a coordinated history rewrite:
-
-1. Create a controlled mirror backup available only to the incident lead if
-   preservation is required.
-2. Use `git filter-repo` with an approved path list to remove the affected
-   CSV/PDF objects from every branch and tag.
-3. Review the rewritten object/path inventory before publishing it.
-4. Force-push every rewritten branch/tag during an announced maintenance
-   window.
-5. Delete obsolete branches such as `flyio-new-files` if no longer required.
-6. Ask GitHub Support to purge cached views/objects where necessary.
-7. Require every collaborator to delete the old clone and make a fresh clone;
+1. Ask GitHub Support to remove the affected read-only pull refs and purge
+   cached commits/trees/blobs.
+2. Delete obsolete branches such as `flyio-new-files` if no longer required.
+3. Require every collaborator to delete the old clone and make a fresh clone;
    ordinary `git pull` is not sufficient after a history rewrite.
-8. Remove any controlled pre-rewrite mirror when the incident lead authorizes
+4. Repeat fresh-mirror verification after GitHub confirms the purge.
+5. Remove any controlled pre-rewrite mirror when the incident lead authorizes
    destruction.
 
 ## Verification evidence
