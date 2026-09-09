@@ -133,9 +133,9 @@ Each group report includes:
 - **Text Formatting**: Automatically formats long comments as bullet points
 - **Table Design**: Clean vertical tables with all response options shown
 
-## Production configuration (Railway)
+## Production configuration
 
-Required environment variables:
+Required environment variables (Railway or Fly.io):
 
 - `APP_PASSWORD` — shared access password
 - `SECRET_KEY` — Flask session signing key (required in production; the app will not start without it)
@@ -144,6 +144,8 @@ Optional:
 
 - `MAX_FILE_AGE_SECONDS` — orphaned report cleanup window (default `3600`)
 - `MIN_RESPONSE_THRESHOLD` — suppress comments/demographics below this response count (default `5`)
+
+**Canada hosting (Fly.io Toronto):** from a local Terminal run `./deploy_canada.sh`. That creates the app in region `yyz` (Toronto), sets secrets, and deploys. Confirm `fly status` shows region `yyz`.
 
 Staff sign in with their UBC CWL / staff identifier plus the shared password. Uploaded CSVs are deleted immediately after processing. Generated reports are deleted after download.
 

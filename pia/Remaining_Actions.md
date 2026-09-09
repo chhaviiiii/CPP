@@ -22,7 +22,7 @@ Print or paste into an email. Fill the blanks. Both people sign. Attach to the P
 
 **Service:** CourseInsights (CPP course-evaluation report generator)
 
-**Business owner (UBC employee):** ___________________________  Role: ____________
+**Business owner (UBC employee):** Neha Shivhare  Role: ____________
 
 **Technical operator (Faculty/Dept IT or designated staff):** ___________________________
 
@@ -131,34 +131,30 @@ developer workstation or personal cloud after handover.”
 
 ---
 
-## 6. Railway region, logs, SOC 2, DPA (Q11, Q16, Q17)
+## 6. Canada hosting — Fly.io Toronto (Q11, Q16, Q17)
 
-Open the Railway project and write the values into the table. Then request
-the vendor documents.
+CourseInsights is configured to run on **Fly.io in Toronto (`yyz`)**, which is in Canada. Railway has no Canadian region.
+
+**Deploy (developer, in a local Terminal):** `./deploy_canada.sh`
+
+Then record:
 
 | Fact | Where to look | Write the answer |
-|---|---|---|
-| Service region | Service → Settings → Region | US West / US East / EU West / SE Asia (there is **no Canada region**) |
-| Plan | Workspace billing | Hobby (7-day logs) or Pro (30-day logs) |
-| HTTP / application log retention | [Railway logs docs](https://docs.railway.com/observability/logs) | Hobby 7 days; Pro 30 days; Enterprise up to 90 days |
-| Workspace audit-log retention | [Audit logs](https://docs.railway.com/enterprise/audit-logs) | Hobby 48 hours; Pro 30 days; Enterprise 18 months |
+| --- | --- | --- |
+| Service region | `fly status --app courseinsights-ubc` | Must be **yyz (Toronto, Canada)** |
+| App URL | `fly apps list` / `fly open` | https://courseinsights-ubc.fly.dev (or custom domain) |
+| Log retention | Fly dashboard → Metrics/Logs | Confirm current Fly plan retention |
 
-**Documents (program manager or technical operator, UBC email):**
+**After Toronto is live and verified:** turn off the Railway service so survey files are no longer processed in the US.
 
-1. Trust Center: [https://trust.railway.com](https://trust.railway.com)
-   - Request **SOC 2 Type II** (NDA/login).
-   - Download **subprocessor list**.
-2. Sign the DPA: [https://railway.com/legal/dpa](https://railway.com/legal/dpa)
-   (self-serve). Attach the signed copy to the PIA.
-3. Privacy policy: [https://railway.com/legal/privacy](https://railway.com/legal/privacy)
+**Vendor documents (Neha Shivhare or technical operator, UBC email):**
 
-Paste this into the Trust Center request:
+1. Fly.io trust/security: [https://fly.io/security](https://fly.io/security) and [https://fly.io/legal/dpa](https://fly.io/legal/dpa) (request SOC 2 / sign DPA).
+2. Confirm subprocessors and that Machines in `yyz` process application data in Canada.
 
-> UBC Continuing and Professional Programs is completing a Privacy Impact
-> Assessment for CourseInsights, a staff-only tool that processes course
-> evaluation CSVs in ephemeral containers (no database). Please provide the
-> current SOC 2 Type II report, subprocessor list, and confirm where platform
-> logs are stored.
+UBC Azure Canada Central remains the preferred long-term option if Faculty IT can host it. Fly Toronto is the Canada region we can deploy without waiting on IST.
+
+The old Railway US/EU risk note below applies **only if Railway is still the live host**.
 
 ---
 

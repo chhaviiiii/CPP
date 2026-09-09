@@ -25,7 +25,10 @@ from comprehensive_course_section_analysis import ComprehensiveCourseSectionAnal
 logging.basicConfig(level=logging.WARNING)
 log = logging.getLogger(__name__)
 
-IS_PRODUCTION = os.environ.get('RAILWAY_ENVIRONMENT') is not None
+IS_PRODUCTION = any(
+    os.environ.get(name)
+    for name in ('RAILWAY_ENVIRONMENT', 'FLY_APP_NAME', 'FLY_MACHINE_ID')
+)
 if IS_PRODUCTION:
     # Prevent framework tracebacks (which can echo row values) from reaching logs.
     sys.tracebacklimit = 0
@@ -379,5 +382,5 @@ def discard_session(sid):
 
 
 if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 3000))
+    port = int(os.environ.get('PORT', 8080))
     app.run(debug=False, host='0.0.0.0', port=port)

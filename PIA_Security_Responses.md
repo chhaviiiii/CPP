@@ -19,7 +19,7 @@ Close-out steps that still need a UBC signature or a Railway/GitHub click are in
 
 The application was built by a Work Learn student developer (Chhavi Nayyar) and is still operated from that developer’s GitHub and Railway accounts.
 
-**Recommended permanent owner (to be confirmed in writing):** the Continuing and Professional Programs (CPP) program manager, with Faculty / Departmental IT as technical backup.
+**Named business owner:** Neha Shivhare (to be confirmed in the service-ownership agreement), with Faculty / Departmental IT as technical backup.
 
 Until that designation is signed, CourseInsights should be treated as a **pilot / limited-use tool**, not a production UBC service.
 
@@ -28,7 +28,7 @@ Until that designation is signed, CourseInsights should be treated as a **pilot 
 
 | Responsibility                                            | Named role                                    |
 | --------------------------------------------------------- | --------------------------------------------- |
-| Business owner (access approvals, PIA, password rotation) | Program manager                               |
+| Business owner (access approvals, PIA, password rotation) | Neha Shivhare |
 | Technical operator (Railway, GitHub, patching, outages)   | Faculty / Departmental IT or designated staff |
 | Privacy / security liaison                                | Faculty ISO / Privacy Matters contact         |
 | Interim developer (handover only)                         | Work Learn developer, until transfer date     |
@@ -295,41 +295,35 @@ flowchart TD
 
 **Retention summary:** uploaded CSV deleted immediately after processing; generated reports deleted after download, discard, 1-hour sweep, or restart; no database, object storage, backups, or outbound data transfers.
 
-### 16. Railway region, Canadian residency, and SOC 2
+### 16. Hosting region, Canadian residency, and SOC 2
 
-Railway Metal regions currently available: US West (California), US East (Virginia), EU West (Amsterdam), Southeast Asia (Singapore). **Railway does not offer a Canadian region.**
+**Canada path (in progress):** the application is configured to deploy on **Fly.io in Toronto (`yyz`)**. Processing then occurs in Canada. Deploy with `./deploy_canada.sh` and confirm `fly status` shows region `yyz`. After that is live, the Railway service should be turned off.
 
-BC FIPPA (as amended by Bill 22) no longer requires storage exclusively in Canada, but a PIA is still required, and storage of sensitive personal information outside Canada needs a **risk-benefit analysis** (drafted in `pia/Remaining_Actions.md`).
+Railway (legacy host) has **no Canadian region** (US West, US East, Amsterdam, Singapore only).
 
-Mitigations for this deployment:
+If Fly Toronto is live, the out-of-Canada risk-benefit analysis is not required for application processing. Neha Shivhare (or Faculty IT) should still execute Fly’s DPA and request SOC 2 from Fly, or move later to UBC Azure Canada Central.
 
-- Data exists on Railway only for minutes (upload → process → download → delete)
-- No persistent volume, database, or backup
-- Railway is SOC 2 Type II and SOC 3 certified
-- Railway publishes a DPA (GDPR) and a Trust Center for the SOC 2 report
+If Railway is still the live host, BC FIPPA (Bill 22) allows foreign processing with a PIA and risk-benefit analysis (drafted in `pia/Remaining_Actions.md`).
 
 **Program action:**
 
-1. Confirm the current service region in the Railway dashboard and record it in `pia/Remaining_Actions.md`.
-2. Request Railway’s SOC 2 Type II report from the [Trust Center](https://trust.railway.com).
-3. Execute Railway’s [Data Processing Agreement](https://railway.com/legal/dpa).
-4. Obtain the subprocessor list.
-5. Confirm log storage location / retention (Hobby: 7 days; Pro: 30 days).
-6. If Privacy Matters does not accept US/EU ephemeral processing of High Risk course-evaluation data, move hosting to UBC-managed infrastructure (for example UBC Cloud / Azure Canada) before production sign-off.
+1. Run `./deploy_canada.sh` and record region **yyz**.
+2. Sign Fly’s DPA and request SOC 2 / subprocessors (or use UBC Azure).
+3. Decommission Railway so files are not processed in the US.
 
-### 17. Can Railway staff or subcontractors access application data?
+### 17. Can the hosting provider’s staff access application data?
 
-As the infrastructure provider, Railway (and its datacenter operators) have the technical ability to access running containers, ephemeral filesystems, and logs. There is no application-level encryption that would prevent access **while data is being processed**.
+As the infrastructure provider (Fly.io in Toronto, or Railway until it is turned off), the vendor and its datacentre operator have the technical ability to access running containers, ephemeral filesystems, and logs. There is no application-level encryption that would prevent access **while data is being processed**.
 
-This residual risk is mitigated by the very short lifetime of the data, the absence of a stored dataset, and contractual confidentiality via the DPA.
+This residual risk is mitigated by the very short lifetime of the data, the absence of a stored dataset, and contractual confidentiality via the provider DPA.
 
-**Program action:** review Railway’s DPA, confidentiality terms, and support access controls and attach them to this PIA.
+**Program action:** review the live provider’s DPA, confidentiality terms, and support access controls and attach them to this PIA.
 
 ### 18. Third-party services?
 
 Code review confirms the application does **not** use analytics, telemetry, external APIs, AI/LLM services, email providers, or third-party monitoring / error reporting. Front-end assets are self-hosted. CSP restricts loading to `'self'`.
 
-The only external service is **Railway** and its infrastructure.
+The only external hosting services involved are the current platform (**Fly.io Toronto** once deployed, or **Railway** until it is decommissioned) and that provider’s infrastructure.
 
 ---
 
