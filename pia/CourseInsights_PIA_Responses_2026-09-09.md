@@ -537,6 +537,7 @@ UBC Policy SC14 is the parent policy. Course-evaluation data containing comments
 Attach:
 
 - this completed and signed document;
+- completed PIA03746 self-assessment answer sheet;
 - completed Git-history incident/remediation record;
 - GitHub Support sensitive-data purge request and closure confirmation;
 - signed CourseInsights report-handling procedure;
