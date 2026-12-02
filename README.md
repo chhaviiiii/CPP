@@ -35,6 +35,7 @@ pip install --require-hashes -r requirements.txt
 ```bash
 export APP_PASSWORD='development-only-password'
 export SECRET_KEY='development-only-secret'
+export AUTHORIZED_OPERATORS='staff.user'
 python3 app.py
 ```
 
@@ -152,6 +153,7 @@ Required Fly.io secrets:
 
 - `APP_PASSWORD` — shared access password
 - `SECRET_KEY` — Flask session signing key (required in production; the app will not start without it)
+- `AUTHORIZED_OPERATORS` — comma-separated list of approved CWL/staff identifiers (case-insensitive; required in production, the app will not start without it). Maintain the actual list only as a Fly secret, never in git: `flyctl secrets set AUTHORIZED_OPERATORS='cwl1,cwl2,...' -a cpp`
 
 Optional:
 
@@ -164,7 +166,8 @@ unprivileged container user and has no database, object store, Fly Volume, or
 application backup.
 
 Staff sign in with a typed UBC CWL/staff identifier plus the shared password.
-The identifier is an interim accountability field, not verified CWL SSO.
+Production also checks the identifier against the `AUTHORIZED_OPERATORS` Fly
+secret. The identifier is an interim accountability field, not verified CWL SSO.
 Uploaded CSVs are deleted immediately after processing. Generated reports are
 deleted when a download response is prepared, on discard, or by the one-hour
 periodic sweep.

@@ -11,8 +11,8 @@
             </div>
             <div class="card-body">
                 <p class="text-muted small mb-3">
-                    Access is restricted to authorized UBC staff. Your CWL or staff
-                    identifier is recorded with each session for accountability.
+                    Access is restricted to authorized UBC staff. Use your approved
+                    CWL. It is recorded with each session for accountability.
                 </p>
                 <form method="post" action="{{ url_for('login') }}">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">

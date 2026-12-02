@@ -53,11 +53,14 @@ class CourseInsightsSecurityTests(unittest.TestCase):
         app_module.app.config.update(TESTING=True, SESSION_COOKIE_SECURE=False)
         app_module.limiter.reset()
         self.original_password = app_module.APP_PASSWORD
+        self.original_operators = app_module.AUTHORIZED_OPERATORS
         app_module.APP_PASSWORD = 'test-password'
+        app_module.AUTHORIZED_OPERATORS = frozenset({'staff.user'})
         self.client = app_module.app.test_client()
 
     def tearDown(self):
         app_module.APP_PASSWORD = self.original_password
+        app_module.AUTHORIZED_OPERATORS = self.original_operators
         self.tempdir.cleanup()
 
     def csrf_token(self, path='/'):
@@ -104,6 +107,21 @@ class CourseInsightsSecurityTests(unittest.TestCase):
             response = self.client.get('/')
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'Access is restricted', response.data)
+        with self.client.session_transaction() as flask_session:
+            self.assertNotIn('authenticated', flask_session)
+
+    def test_unknown_cwl_is_rejected(self):
+        token = self.csrf_token('/login')
+        response = self.client.post(
+            '/login',
+            data={
+                '_csrf_token': token,
+                'operator': 'unknown.user',
+                'password': 'test-password',
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'unauthorized identifier', response.data)
         with self.client.session_transaction() as flask_session:
             self.assertNotIn('authenticated', flask_session)
 

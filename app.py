@@ -198,17 +198,45 @@ if IS_PRODUCTION and not APP_PASSWORD:
     raise RuntimeError('APP_PASSWORD must be set in production.')
 
 
+def parse_authorized_operators(raw=None):
+    if raw is None:
+        raw = os.environ.get('AUTHORIZED_OPERATORS', '')
+    return frozenset(
+        part.strip().casefold()
+        for part in raw.replace(';', ',').split(',')
+        if part.strip()
+    )
+
+
+AUTHORIZED_OPERATORS = parse_authorized_operators()
+if IS_PRODUCTION and not AUTHORIZED_OPERATORS:
+    raise RuntimeError('AUTHORIZED_OPERATORS must be set in production.')
+
+
 def credential_version():
     key = str(app.secret_key).encode('utf-8')
     return hmac.new(key, APP_PASSWORD.encode('utf-8'), hashlib.sha256).hexdigest()
 
 
+def operator_is_authorized(operator):
+    if not AUTHORIZED_OPERATORS:
+        return not IS_PRODUCTION
+    candidate = operator.casefold()
+    matched = False
+    for name in AUTHORIZED_OPERATORS:
+        if secrets.compare_digest(candidate, name):
+            matched = True
+    return matched
+
+
 def authenticated_session():
     stored_version = session.get('credential_version', '')
+    operator = session.get('operator', '')
     return bool(
         APP_PASSWORD
         and session.get('authenticated')
-        and session.get('operator')
+        and operator
+        and operator_is_authorized(operator)
         and stored_version
         and secrets.compare_digest(stored_version, credential_version())
     )
@@ -235,7 +263,8 @@ def login():
         if not _OPERATOR_RE.match(operator):
             flash('Enter your UBC CWL username or staff identifier.')
             return render_template('login.html')
-        if APP_PASSWORD and secrets.compare_digest(supplied, APP_PASSWORD):
+        password_ok = bool(APP_PASSWORD) and secrets.compare_digest(supplied, APP_PASSWORD)
+        if password_ok and operator_is_authorized(operator):
             session.clear()
             session.permanent = True
             session['authenticated'] = True
@@ -244,7 +273,7 @@ def login():
             audit('login')
             return redirect('/')
         audit('login_failed', operator=operator)
-        flash('Incorrect password.')
+        flash('Incorrect password or unauthorized identifier.')
     return render_template('login.html')
 
 

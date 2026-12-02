@@ -36,9 +36,11 @@ The CSV file will be saved to your computer (typically in your Downloads folder)
 
 ## Step 5: Open the Survey Analysis Web Interface
 
-Open your web browser and go to: **https://cpp-production-7774.up.railway.app/**
+Open your web browser and go to: **https://cpp.fly.dev**
 
-This is the online version of the survey analysis tool - no installation or setup required!
+This is the current CourseInsights site. The earlier Railway link
+(`https://cpp-production-7774.up.railway.app/`) is no longer in service and
+cannot redirect; use the Fly.io address above.
 
 *(Note: If you're running a local version for development, you can access it at http://localhost:3000 after starting the server with `python3 run_web.py`)*
 

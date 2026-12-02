@@ -9,6 +9,8 @@ primary_region = 'yyz'
 [build]
 
 [env]
+  # Secrets (APP_PASSWORD, SECRET_KEY, AUTHORIZED_OPERATORS) are set with
+  # `flyctl secrets set` and must never be committed here.
   APP_ENV = 'production'
   PORT = '8080'
 

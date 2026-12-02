@@ -108,7 +108,7 @@ The typed identifier is not independently verified and therefore does not provid
 
 1. The business owner approves access.
 2. The password is delivered through a UBC-approved secure channel, not ordinary email or Slack.
-3. The owner maintains a separate named list of authorized staff. The application does not itself enforce this list.
+3. The owner maintains a named list of authorized CWL identifiers in the Fly.io secret `AUTHORIZED_OPERATORS`. Login is rejected unless the typed identifier is on that list.
 4. The password is rotated at least once each academic term and immediately after a holder leaves or changes role.
 5. After GitHub/Fly handover, both application secrets are rotated.
 
