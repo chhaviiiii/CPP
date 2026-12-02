@@ -38,11 +38,7 @@ The CSV file will be saved to your computer (typically in your Downloads folder)
 
 Open your web browser and go to: **https://cpp.fly.dev**
 
-This is the current CourseInsights site. The earlier Railway link
-(`https://cpp-production-7774.up.railway.app/`) is no longer in service and
-cannot redirect; use the Fly.io address above.
-
-*(Note: If you're running a local version for development, you can access it at http://localhost:3000 after starting the server with `python3 run_web.py`)*
+Sign in with your UBC CWL/staff identifier and the shared access password provided by the service owner.
 
 
 ## Step 6: Upload Your CSV File
@@ -88,25 +84,6 @@ Open the downloaded PDF files to review:
 - Course Components Analysis
 - Student Demographics
 - Student Comments and Feedback
-
-
-## Alternative: Command Line Analysis
-
-If you prefer using the command line instead of the web interface:
-
-1. Open Terminal (Mac) or Command Prompt (Windows)
-
-2. Navigate to the project folder:
-   ```bash
-   cd /Users/chhavinayyar/CPP
-   ```
-
-3. Run the analysis:
-   ```bash
-   python3 run_analysis.py data/your_survey_file.csv
-   ```
-
-4. Find your reports in the `analysis_pdf_reports/` folder
 
 
 ## Need Help or Encountering Errors?

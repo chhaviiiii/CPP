@@ -4,10 +4,9 @@ A shared-password-gated course-evaluation reporting application intended for
 authorized UBC staff. It converts Qualtrics CSV exports into instructor- and
 section-level PDF reports. The supported production
 deployment is `https://cpp.fly.dev` on one Fly.io Machine in Toronto (`yyz`).
-Railway is disabled.
 
 > Real Qualtrics exports must be processed only through the approved production
-> service. Local and command-line use is for synthetic test data only.
+> service. Local use is for synthetic test data only.
 
 ## Features
 
@@ -42,29 +41,11 @@ python3 app.py
 #### 3. Open Browser
 Go to: http://127.0.0.1:8080
 
-### Command line (synthetic data only)
-
-#### 1. Install Dependencies
-```bash
-pip install --require-hashes -r requirements.txt
-```
-
-#### 2. Run Analysis
-```bash
-python3 run_analysis.py
-```
-
-Or specify a custom CSV file:
-```bash
-python3 run_analysis.py data/survey_data.csv
-```
-
 ## Output
 
-The system generates:
-- Individual PDF reports for each facilitator in `facilitator_pdf_reports/`
-- Overall summary PDF report
-- Professional formatting with tables and bullet points
+The application generates PDF reports (per instructor or per course section),
+available as individual downloads or a single ZIP. Reports are held only for the
+retention window described below and are never written to a database.
 
 ## Web Interface Features
 
@@ -78,54 +59,25 @@ The system generates:
 ## File Structure
 
 ```
-├── app.py                          # Flask web application
-├── run_web.py                      # Web server startup script
-├── start_web.sh                    # Easy startup script (Unix/Mac)
-├── survey_analyzer.py              # Main analysis system
-├── run_analysis.py                 # Command-line runner script
-├── requirements.in                 # Direct production dependencies
-├── requirements.txt                # Hash-locked transitive production dependencies
-├── requirements-ci.in              # Test, audit, and PIA-rendering dependencies
-├── requirements-ci.txt             # Hash-locked CI dependency environment
-├── templates/                      # HTML templates
-│   ├── base.html
-│   ├── index.html
-│   └── results.html
-├── static/                         # CSS and JavaScript
-│   ├── css/style.css
-│   └── js/main.js
-├── data/                           # CSV data files
-├── facilitator_pdf_reports/        # Generated PDF reports
-├── uploads/                        # Temporary upload storage
-├── results/                        # Session-based results
-└── README.md                       # This documentation
+├── app.py                                   # Flask web application
+├── privacy_controls.py                      # Redaction and small-group suppression
+├── survey_analyzer.py                       # Instructor report generation
+├── comprehensive_course_section_analysis.py # Course section report generation
+├── templates/                               # HTML templates
+├── static/                                  # CSS, JavaScript, self-hosted vendor assets
+├── tests/                                   # Security and privacy regression tests
+├── pia/                                     # Privacy impact assessment package
+├── Dockerfile, fly.toml                     # Production container and Fly.io config
+├── requirements.in / requirements.txt       # Production dependencies (hash-locked)
+├── requirements-ci.in / requirements-ci.txt # CI dependencies (hash-locked)
+├── SECURITY.md                              # Incident handling
+└── README.md
 ```
-
-## Usage Examples
-
-### Default Usage
-```bash
-python3 run_analysis.py
-```
-Use only generated/synthetic CSVs. Do not place real survey exports in the
-repository or project `data/` directory.
-
-### Custom CSV File and Separation Method
-```bash
-python3 run_analysis.py /path/to/your/survey_data.csv facilitator
-python3 run_analysis.py /path/to/your/survey_data.csv course_title
-python3 run_analysis.py /path/to/your/survey_data.csv course_code
-```
-
-**Separation Methods:**
-- `facilitator` - Separate reports by instructor/facilitator (default)
-- `course_title` - Separate reports by course title
-- `course_code` - Separate reports by full course code
 
 ## Report Contents
 
 Each group report includes:
-- **Overview**: Total responses, relevant metadata based on separation method, response rate
+- **Overview**: Total responses, course and section metadata, response rate
 - **Facilitator Performance Analysis**: 7 Likert scale questions
 - **Course Evaluation Analysis**: 7 Likert scale questions  
 - **Course Component Analysis**: 5 usefulness rating questions
@@ -133,11 +85,6 @@ Each group report includes:
 - **Testimonial Information**: Students willing to provide testimonials
 - **Student Demographics**: Background information when the response count is at least five
 - **Key Performance Indicators**: Summary metrics
-
-**Separation Method Details:**
-- **By Facilitator**: Shows courses taught, course numbers, section numbers
-- **By Course Title**: Shows instructors, course codes
-- **By Course Code**: Shows course titles, instructors
 
 ## Technical Details
 
