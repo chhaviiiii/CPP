@@ -925,7 +925,11 @@ class SurveyAnalysisPDFSystem:
         return table
     
     def generate_executive_summary(self, analysis):
-        """Generate intelligent executive summary with key findings"""
+        """Build the executive summary from fixed rules on the rating counts.
+
+        No AI is involved: each line is a template filled with percentages, using
+        thresholds of 80% / 60% positive and 10 / 5 responses. Comments are not read.
+        """
         summary_points = []
         
         # Calculate overall satisfaction metrics

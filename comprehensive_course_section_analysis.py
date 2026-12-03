@@ -787,7 +787,11 @@ class ComprehensiveCourseSectionAnalysis:
         story.append(Spacer(1, 20))
 
     def generate_executive_summary(self, analysis):
-        """Generate intelligent executive summary with key findings"""
+        """Build the executive summary from fixed rules on the rating counts.
+
+        No AI is involved: each line is a template filled with percentages, using
+        thresholds of 80% / 60% positive and 10 / 5 responses. Comments are not read.
+        """
         summary_points = []
         
         # Calculate overall satisfaction metrics
@@ -933,7 +937,9 @@ class ComprehensiveCourseSectionAnalysis:
                 
                 # Calculate high usefulness percentage
                 high_useful = distribution.get('Very useful', 0) + distribution.get('Extremely useful', 0)
-                low_useful = distribution.get('Not very useful', 0)
+                low_useful = (distribution.get('Not very useful', 0)
+                              + distribution.get('Not useful at all', 0)
+                              + distribution.get('Not at all useful', 0))
                 
                 high_percentage = (high_useful / total * 100) if total > 0 else 0
                 low_percentage = (low_useful / total * 100) if total > 0 else 0

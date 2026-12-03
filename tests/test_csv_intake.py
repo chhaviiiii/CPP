@@ -89,9 +89,19 @@ class IntakeTests(unittest.TestCase):
         data[1][HEADER.index('CourseSectionNumber')] = ''
         rows = self.normalize(encode([HEADER] + data))
         header = rows[0]
-        self.assertEqual(rows[1][header.index('Instructor')], 'Unassigned instructor')
-        self.assertEqual(rows[2][header.index('Instructor')], '')  # Q1 has a name
+        self.assertNotIn('Instructor', header)  # Q1 holds the facilitator here
+        self.assertEqual(rows[1][header.index('Q1')], 'Unassigned instructor')
+        self.assertEqual(rows[2][header.index('Q1')], 'Sample B')
         self.assertEqual(rows[2][header.index('CourseSectionNumber')], 'Unassigned section')
+
+    def test_instructor_column_is_labelled_when_q1_is_a_rating(self):
+        header = ['ResponseId', 'Q1_1', 'Instructor', 'CourseTitle', 'CourseNumber',
+                  'CourseSectionNumber']
+        data = [['R_1', 'Agree', '', 'Intro', '0101', '0101-001'],
+                ['R_2', 'Agree', 'Sample C', 'Intro', '0101', '0101-001']]
+        rows = self.normalize(encode([header] + data))
+        i = rows[0].index('Instructor')
+        self.assertEqual([r[i] for r in rows[1:]], ['Unassigned instructor', 'Sample C'])
 
     def test_missing_response_id_is_generated(self):
         keep = [i for i, h in enumerate(HEADER) if h != 'ResponseId']

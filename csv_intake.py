@@ -60,6 +60,21 @@ UNASSIGNED_VALUES = {
     'CourseNumber': 'Unassigned',
     'CourseSectionNumber': 'Unassigned section',
 }
+# Rating answers are compared to fixed column labels in the reports, so give
+# each answer one spelling regardless of case or wording variant.
+_SCALE_ANSWERS = {
+    'strongly disagree': 'Strongly Disagree',
+    'disagree': 'Disagree',
+    'neutral': 'Neutral',
+    'neither agree nor disagree': 'Neutral',
+    'agree': 'Agree',
+    'strongly agree': 'Strongly Agree',
+    'not at all useful': 'Not useful at all',
+    'not useful at all': 'Not useful at all',
+    'not very useful': 'Not very useful',
+    'somewhat useful': 'Somewhat useful',
+    'very useful': 'Very useful',
+}
 _LIKERT_WORDS = ('agree', 'disagree', 'neutral', 'useful', 'satisfied')
 
 _COURSE_PLACEHOLDERS = {
@@ -176,6 +191,29 @@ def _response_rows(body, header):
     return body[:start], body[start:]
 
 
+def _standardize_scale_answers(header, body):
+    for i, name in enumerate(header):
+        if _MATRIX_ID.match(name):
+            for row in body:
+                key = ' '.join(row[i].split()).lower()
+                if key in _SCALE_ANSWERS:
+                    row[i] = _SCALE_ANSWERS[key]
+
+
+def _drop_unanswered(header, body):
+    """Remove responses that answered no question (e.g. opened and closed).
+
+    They add nothing to a report but would count toward the minimum group size
+    that decides whether comments and demographics are shown.
+    """
+    facilitator_q1 = _q1_is_facilitator(header, body)
+    answer_cols = [i for i, name in enumerate(header)
+                   if _QUESTION_ID.match(name) and not (facilitator_q1 and name == 'Q1')]
+    if not answer_cols:
+        return body
+    return [r for r in body if any(r[i].strip() for i in answer_cols)]
+
+
 def _q1_is_facilitator(header, body):
     """Q1 holds the facilitator in some templates; elsewhere it is a rating."""
     if 'Q1' not in header:
@@ -193,15 +231,24 @@ def _label_unassigned(header, extra_headers, body):
             if not row[i].strip():
                 row[i] = label
 
-    q1 = header.index('Q1') if _q1_is_facilitator(header, body) else None
-    if 'Instructor' not in header:
+    instructor = header.index('Instructor') if 'Instructor' in header else None
+    if _q1_is_facilitator(header, body):
+        # Templates where Q1 is the facilitator: the analyzers read Q1 (falling
+        # back to an Instructor column), so label the gap in Q1 itself.
+        q1 = header.index('Q1')
+        for row in body:
+            if not row[q1].strip() and (instructor is None or not row[instructor].strip()):
+                row[q1] = UNASSIGNED_INSTRUCTOR
+        return header, extra_headers, body
+
+    if instructor is None:
         header.append('Instructor')
         extra_headers = [r + ['Instructor'] for r in extra_headers]
         body = [r + [''] for r in body]
-    i = header.index('Instructor')
+        instructor = len(header) - 1
     for row in body:
-        if not row[i].strip() and (q1 is None or not row[q1].strip()):
-            row[i] = UNASSIGNED_INSTRUCTOR
+        if not row[instructor].strip():
+            row[instructor] = UNASSIGNED_INSTRUCTOR
     return header, extra_headers, body
 
 
@@ -242,6 +289,10 @@ def normalize_upload(path):
     if not body:
         raise IntakeError(NO_RESPONSES)
     _check_choice_text(header, body)
+    body = _drop_unanswered(header, body)
+    if not body:
+        raise IntakeError(NO_RESPONSES)
+    _standardize_scale_answers(header, body)
 
     if 'ResponseId' not in header:
         header.append('ResponseId')

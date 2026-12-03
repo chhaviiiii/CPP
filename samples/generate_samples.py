@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 
+from csv_intake import normalize_upload  # noqa: E402
 from survey_analyzer import SurveyAnalysisPDFSystem  # noqa: E402
 from comprehensive_course_section_analysis import ComprehensiveCourseSectionAnalysis  # noqa: E402
 
@@ -233,11 +234,16 @@ def main():
     write_csv(*build_rows(rng))
 
     with tempfile.TemporaryDirectory() as tmp:
-        instructor = SurveyAnalysisPDFSystem(CSV_PATH, 'facilitator')
+        # Run the same intake step the website applies to every upload.
+        upload = os.path.join(tmp, 'upload.csv')
+        shutil.copyfile(CSV_PATH, upload)
+        normalize_upload(upload)
+
+        instructor = SurveyAnalysisPDFSystem(upload, 'facilitator')
         instructor.output_dir = os.path.join(tmp, 'instructor')
         instructor.generate_all_pdf_reports()
 
-        section = ComprehensiveCourseSectionAnalysis([CSV_PATH], filter_sections=None)
+        section = ComprehensiveCourseSectionAnalysis([upload], filter_sections=None)
         section.base_output_dir = os.path.join(tmp, 'course_section')
         section.generate_all_section_reports()
 
