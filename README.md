@@ -57,7 +57,6 @@ courseinsights/   Application code, page templates and styles
 samples/          Synthetic export and example reports
 tests/            Automated tests
 requirements/     Locked Python dependencies
-deploy/           Hosted (Fly.io) deployment
 Start CourseInsights.command / .bat   Double-click launchers
 compose.yaml, Dockerfile              Docker Desktop setup
 ```
@@ -75,6 +74,6 @@ regenerate the lock from the `requirements/` folder with
 `pip-compile --generate-hashes --strip-extras --allow-unsafe --output-file=requirements.txt requirements.in`
 (and the same for `requirements-ci.in`).
 
-A hosted copy runs at `https://cpp.fly.dev` and requires a password and an
-approved operator; deploy it with `deploy/deploy_canada.sh`. See
-[SECURITY.md](SECURITY.md) for incident handling.
+There is no hosted copy: everyone runs the latest `main` on their own
+computer, so anything merged to `main` reaches users on their next download.
+See [SECURITY.md](SECURITY.md) for incident handling.

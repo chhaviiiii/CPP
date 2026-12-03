@@ -26,6 +26,6 @@ EXPOSE 8080
 USER courseinsights
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s \
-    CMD python -c "import urllib.request; req=urllib.request.Request('http://127.0.0.1:8080/health', headers={'Host':'cpp.fly.dev'}); urllib.request.urlopen(req)"
+    CMD python -c "import urllib.request; req=urllib.request.Request('http://127.0.0.1:8080/health', headers={'Host':'127.0.0.1'}); urllib.request.urlopen(req)"
 
 CMD gunicorn app:app --bind 0.0.0.0:8080 --workers 1 --timeout 300 --log-level warning --capture-output --access-logfile - --error-logfile -

@@ -2,9 +2,9 @@
 
 ## Supported deployment
 
-Only the current `main` branch deployed as Fly.io application `cpp` in Toronto
-(`yyz`) is supported. Railway is disabled. Production data must not be processed
-by local development copies.
+Only the current `main` branch, run with Docker Desktop on the user's own
+computer (`Start CourseInsights.command` / `.bat`), is supported. There is no
+hosted copy: the former Fly.io and Railway deployments have been shut down.
 
 ## Reporting a suspected incident
 
@@ -24,17 +24,15 @@ path during PIA close-out.
 ## Initial response
 
 1. Stop new CourseInsights use and record the detection time.
-2. Preserve the relevant Fly logs, deployment history, GitHub history, and
-   application audit events before their retention windows expire. Do not copy
-   survey payloads into the incident ticket.
+2. Preserve the relevant GitHub history and the container's audit log
+   (Docker Desktop → Containers → courseinsights → Logs). Do not copy survey
+   payloads into the incident ticket.
 3. Inform the business owner and UBC Cybersecurity. Follow their direction on
    containment and privacy-breach assessment.
-4. Revoke affected GitHub/Fly memberships and tokens.
-5. Rotate `APP_PASSWORD` and `SECRET_KEY` in Fly.io. Never send their values by
-   ordinary email, Slack, GitHub, or an incident ticket.
-6. If directed, replace the Fly Machine to destroy any remaining ephemeral
-   filesystem contents.
-7. Document scope, affected individuals/data, actions, and required notices.
+4. Revoke affected GitHub memberships and tokens.
+5. If directed, stop and delete the courseinsights container in Docker Desktop;
+   its uploads and reports live only in memory and are erased with it.
+6. Document scope, affected individuals/data, actions, and required notices.
 
 Historical survey/report objects in Git history (documented in the
 Git-history incident record kept with the PIA documents) are a current
@@ -44,15 +42,10 @@ Support pull-ref/cache purge and UBC incident/privacy review remain required.
 
 ## Routine security operations
 
-- Require MFA for every GitHub and Fly.io administrator.
-- Keep the authorized-user list outside the application and review it before
-  each survey-processing period.
-- Rotate the shared application password each academic term and immediately
-  after a holder leaves or changes role.
+- Require MFA for every GitHub administrator.
 - Review and merge supported dependency updates monthly.
 - Require the security workflow (tests, `pip-audit`, Bandit, SBOM generation,
-  and Trivy image scanning) to pass before deployment.
-- Review Fly.io's DPA, SOC 2 report, subprocessors, support-access controls, and
-  log location/retention annually.
+  and Trivy image scanning) to pass before merging to `main`, since users
+  always download the latest `main`.
 - Re-run the PIA and security review after material changes to authentication,
   hosting, retention, report contents, or integrations.
