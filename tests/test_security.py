@@ -142,7 +142,7 @@ class CourseInsightsSecurityTests(unittest.TestCase):
                 data={
                     '_csrf_token': token,
                     'analysis_type': 'instructor_section_reports',
-                    'file': (io.BytesIO(b'Question,Response\nQ1,Example\n'), 'survey.csv'),
+                    'file': (io.BytesIO(b'ResponseId,Q1,Q2_1\nR_1,Example,Agree\n'), 'survey.csv'),
                 },
                 content_type='multipart/form-data',
             )
@@ -199,7 +199,7 @@ class CourseInsightsSecurityTests(unittest.TestCase):
                 data={
                     '_csrf_token': token,
                     'analysis_type': 'instructor_section_reports',
-                    'file': (io.BytesIO(b'Question,Response\nQ1,Example\n'), 'survey.csv'),
+                    'file': (io.BytesIO(b'ResponseId,Q1,Q2_1\nR_1,Example,Agree\n'), 'survey.csv'),
                 },
                 content_type='multipart/form-data',
             )
@@ -216,7 +216,7 @@ class CourseInsightsSecurityTests(unittest.TestCase):
                 data={
                     '_csrf_token': token,
                     'analysis_type': 'instructor_section_reports',
-                    'file': (io.BytesIO(b'Question,Response\nQ1,Example\n'), 'survey.csv'),
+                    'file': (io.BytesIO(b'ResponseId,Q1,Q2_1\nR_1,Example,Agree\n'), 'survey.csv'),
                 },
                 content_type='multipart/form-data',
             )

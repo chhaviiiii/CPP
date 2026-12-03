@@ -27,6 +27,11 @@ from privacy_controls import (
     scrub_direct_identifiers,
 )
 
+# Keep course/section identifiers as text so leading zeros ("0101") survive.
+ID_COLUMNS_AS_TEXT = {name: str for name in (
+    'CourseNumber', 'CourseSectionNumber', 'SectionNumber', 'CourseCode', 'Full Course Code')}
+
+
 def xml_escape(text):
     """Escape &, < and > for ReportLab paragraph markup."""
     return _html_escape(text, quote=False)
@@ -170,7 +175,7 @@ class SurveyAnalysisPDFSystem:
         _progress("🔄 Loading and cleaning data...")
         
         # Read the CSV file
-        self.df = pd.read_csv(self.csv_file_path)
+        self.df = pd.read_csv(self.csv_file_path, dtype=ID_COLUMNS_AS_TEXT)
         
         # Auto-detect and clean CSV format
         self.detect_and_clean_csv_format()
@@ -303,11 +308,14 @@ class SurveyAnalysisPDFSystem:
                 # If Q1 contains names (not Likert scale responses), use it as instructor
                 q1_sample = str(sample_q1.iloc[0]).lower()
                 if not any(scale in q1_sample for scale in ['strongly agree', 'agree', 'neutral', 'disagree', 'strongly disagree']):
-                    # Check if Instructor column is empty or doesn't have good data
-                    instructor_data = self.df['Instructor'].dropna() if 'Instructor' in self.df.columns else []
-                    if len(instructor_data) == 0:
-                        self.df['Instructor'] = self.df['Q1']
-                        _progress(f"✅ Mapped 'Q1' → 'Instructor' (contains instructor names)")
+                    # Q1 is the facilitator the student chose. Exports may also carry a
+                    # sparsely filled embedded-data Instructor column, so prefer Q1 and
+                    # fall back to Instructor only where Q1 is blank.
+                    q1 = self.df['Q1'].where(self.df['Q1'].astype(str).str.strip() != '')
+                    if 'Instructor' in self.df.columns:
+                        self.df['Instructor'] = q1.fillna(self.df['Instructor'])
+                    else:
+                        self.df['Instructor'] = q1
 
         # Special handling for schedule exports (non-survey schema).
         # This allows schedule sheets to run through Instructor Section Reports.

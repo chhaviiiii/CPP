@@ -34,11 +34,11 @@ document.addEventListener('DOMContentLoaded', function () {
         e.preventDefault();
         uploadArea.classList.remove('dragover');
         const file = e.dataTransfer.files[0];
-        if (file && file.name.toLowerCase().endsWith('.csv')) {
+        if (file && /\.(csv|tsv)$/i.test(file.name)) {
             fileInput.files = e.dataTransfer.files;
             showFileSelected(file);
         } else {
-            uploadSubtitle.textContent = 'Please drop a CSV file.';
+            uploadSubtitle.textContent = 'Please drop a CSV or TSV file.';
             uploadSubtitle.classList.add('text-danger');
         }
     });

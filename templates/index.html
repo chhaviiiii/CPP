@@ -32,7 +32,7 @@
                             </div>
                             <h5 class="mb-1" id="uploadTitle">Drop your CSV file here</h5>
                             <p class="text-muted small mb-3" id="uploadSubtitle">or click to browse</p>
-                            <input type="file" id="file" name="file" accept=".csv" required hidden>
+                            <input type="file" id="file" name="file" accept=".csv,.tsv" required hidden>
                             <button type="button" class="btn btn-outline-secondary btn-sm" id="browseBtn">
                                 Browse files
                             </button>
@@ -102,12 +102,15 @@
                 <h5>Expected CSV format</h5>
             </div>
             <div class="card-body">
-                <p class="small text-muted mb-2">The file should be a Qualtrics label export containing:</p>
-                <ul class="small text-muted mb-0">
-                    <li>Facilitator identification (Q1 column)</li>
-                    <li>Survey responses (Q2_1 through Q24)</li>
+                <p class="small text-muted mb-2">Export from Qualtrics with <strong>Use choice text</strong> selected. The file should contain:</p>
+                <ul class="small text-muted mb-2">
+                    <li>Question IDs (Q1, Q2_1 …) in the first row</li>
+                    <li>Facilitator or instructor (Q1 or an Instructor column)</li>
                     <li>Course info (CourseTitle, CourseNumber, CourseSectionNumber)</li>
                 </ul>
+                <p class="small text-muted mb-0">CSV or TSV files re-saved in Excel are fine. Contact and
+                    location fields (names, email, IP address) are removed automatically, and survey
+                    previews are skipped.</p>
             </div>
         </div>
 

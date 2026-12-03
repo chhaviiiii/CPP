@@ -29,6 +29,11 @@ from privacy_controls import (
     scrub_direct_identifiers,
 )
 
+# Keep course/section identifiers as text so leading zeros ("0101") survive.
+ID_COLUMNS_AS_TEXT = {name: str for name in (
+    'CourseNumber', 'CourseSectionNumber', 'SectionNumber', 'CourseCode', 'Full Course Code')}
+
+
 def xml_escape(text):
     """Escape &, < and > for ReportLab paragraph markup."""
     return _html_escape(text, quote=False)
@@ -195,7 +200,7 @@ class ComprehensiveCourseSectionAnalysis:
         
         for csv_file in self.csv_files:
             _progress(f"📂 Loading {csv_file}...")
-            df = pd.read_csv(csv_file)
+            df = pd.read_csv(csv_file, dtype=ID_COLUMNS_AS_TEXT)
             all_dataframes.append(df)
         
         # Combine all dataframes
@@ -478,22 +483,27 @@ class ComprehensiveCourseSectionAnalysis:
         working_df['__course_num_label'] = working_df['CourseNumber'].astype(str).str.strip()
         working_df['__section_label'] = working_df['CourseSectionNumber'].astype(str).str.strip()
 
+        # One report per course number + section. Responses are selected by these
+        # two keys, so grouping by title as well would give a section with two
+        # title spellings two reports that each contain all of its responses.
+        def most_common(series):
+            counts = series.value_counts()
+            return counts.index[0] if len(counts) else ''
+
         course_section_combinations = working_df.groupby(
-            ['__course_num_key', '__course_title_label', '__section_key'],
+            ['__course_num_key', '__section_key'],
             dropna=False
         ).agg(
             CourseNumberLabel=('__course_num_label', 'first'),
-            SectionLabel=('__section_label', 'first')
+            SectionLabel=('__section_label', 'first'),
+            TitleLabel=('__course_title_label', most_common),
+            ResponseCount=('__section_label', 'size'),
         ).reset_index()
-        course_section_combinations['ResponseCount'] = working_df.groupby(
-            ['__course_num_key', '__course_title_label', '__section_key'],
-            dropna=False
-        ).size().values
-        
+
         # Organize by course
         for _, row in course_section_combinations.iterrows():
             course_number = str(row['CourseNumberLabel'])
-            course_title = str(row['__course_title_label'])
+            course_title = str(row['TitleLabel'])
             section_number = str(row['SectionLabel'])
             course_key_value = row['__course_num_key']
             section_key_value = row['__section_key']

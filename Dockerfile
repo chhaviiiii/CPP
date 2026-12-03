@@ -13,7 +13,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 
-COPY --chown=courseinsights:courseinsights app.py privacy_controls.py survey_analyzer.py comprehensive_course_section_analysis.py ./
+COPY --chown=courseinsights:courseinsights app.py csv_intake.py privacy_controls.py survey_analyzer.py comprehensive_course_section_analysis.py ./
 COPY --chown=courseinsights:courseinsights templates/ templates/
 COPY --chown=courseinsights:courseinsights static/ static/
 

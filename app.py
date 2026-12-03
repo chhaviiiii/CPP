@@ -28,6 +28,7 @@ from datetime import timedelta
 from functools import wraps
 from survey_analyzer import SurveyAnalysisPDFSystem
 from comprehensive_course_section_analysis import ComprehensiveCourseSectionAnalysis
+from csv_intake import IntakeError, normalize_upload
 
 logging.basicConfig(level=logging.WARNING)
 log = logging.getLogger(__name__)
@@ -102,7 +103,7 @@ TMP            = tempfile.gettempdir()
 UPLOAD_FOLDER  = os.path.join(TMP, 'ci_uploads')
 RESULTS_FOLDER = os.path.join(TMP, 'ci_results')
 
-ALLOWED_EXTENSIONS   = {'csv'}
+ALLOWED_EXTENSIONS = {'csv', 'tsv'}
 VALID_ANALYSIS_TYPES = {'instructor_section_reports', 'course_section_analysis_report'}
 MAX_CSV_ROWS = 10000
 MAX_CSV_COLUMNS = 250
@@ -525,7 +526,7 @@ def upload_file():
         return redirect('/')
 
     if not allowed_file(file.filename):
-        flash('Please upload a CSV file.')
+        flash('Please upload a CSV or TSV file exported from Qualtrics.')
         return redirect('/')
 
     analysis_type = request.form.get('analysis_type', '')
@@ -546,6 +547,14 @@ def upload_file():
         # original filename are never written to disk or logs.
         file_path = os.path.join(UPLOAD_FOLDER, sid + '.csv')
         file.save(file_path)
+        try:
+            normalize_upload(file_path)
+        except IntakeError as exc:
+            delete_session_folder(sid)
+            session.pop('result_sid', None)
+            audit('upload_rejected', analysis_type=analysis_type)
+            flash(str(exc))
+            return redirect('/')
         if not valid_csv_content(file_path):
             delete_session_folder(sid)
             session.pop('result_sid', None)
