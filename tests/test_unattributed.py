@@ -16,21 +16,22 @@ def analyzer(**columns):
 
 
 class UnattributedTests(unittest.TestCase):
-    def test_instructor_reports_count_missing_facilitators(self):
+    def test_instructor_reports_count_unassigned(self):
         note = app_module.unattributed_responses(
-            analyzer(Facilitator=['A', '', None, 'B', '  ']), 'instructor_section_reports')
-        self.assertEqual((note['missing'], note['total']), (3, 5))
-        self.assertIn('Q1', note['fix'])
+            analyzer(Facilitator=['A', 'Unassigned instructor', 'B', 'Unassigned instructor']),
+            'instructor_section_reports')
+        self.assertEqual((note['missing'], note['total']), (2, 4))
+        self.assertIn('Unassigned instructor', note['where'])
 
-    def test_section_reports_count_missing_course_fields(self):
+    def test_section_reports_count_unassigned(self):
         note = app_module.unattributed_responses(
-            analyzer(CourseNumber=['0101', '', '0102'],
-                     CourseSectionNumber=['0101-001', '0101-002', None],
-                     CourseTitle=['Intro', 'Intro', 'Data']),
+            analyzer(CourseNumber=['0101', 'Unassigned', '0102'],
+                     CourseSectionNumber=['0101-001', 'Unassigned section', 'Unassigned section'],
+                     CourseTitle=['Intro', 'Unassigned course', 'Data']),
             'course_section_analysis_report')
         self.assertEqual((note['missing'], note['total']), (2, 3))
 
-    def test_no_note_when_everything_is_attributed(self):
+    def test_no_note_when_everything_is_assigned(self):
         self.assertIsNone(app_module.unattributed_responses(
             analyzer(Facilitator=['A', 'B']), 'instructor_section_reports'))
         self.assertIsNone(app_module.unattributed_responses(

@@ -28,7 +28,7 @@ from datetime import timedelta
 from functools import wraps
 from survey_analyzer import SurveyAnalysisPDFSystem
 from comprehensive_course_section_analysis import ComprehensiveCourseSectionAnalysis
-from csv_intake import IntakeError, normalize_upload
+from csv_intake import IntakeError, UNASSIGNED_INSTRUCTOR, UNASSIGNED_VALUES, normalize_upload
 
 logging.basicConfig(level=logging.WARNING)
 log = logging.getLogger(__name__)
@@ -107,7 +107,6 @@ ALLOWED_EXTENSIONS = {'csv', 'tsv'}
 VALID_ANALYSIS_TYPES = {'instructor_section_reports', 'course_section_analysis_report'}
 MAX_CSV_ROWS = 10000
 MAX_CSV_COLUMNS = 250
-MAX_REPORT_COUNT = 500
 MAX_RESULTS_BYTES = 150 * 1024 * 1024
 REPORT_MANIFEST = 'manifest.json'
 _UUID_RE = re.compile(
@@ -470,7 +469,7 @@ def _is_blank(series):
 
 
 def unattributed_responses(analyzer, analysis_type):
-    """Count responses that could not be placed in any report (counts only)."""
+    """Count responses placed in an "Unassigned" report (counts only)."""
     df = getattr(analyzer, 'df', None)
     if df is None or len(df) == 0:
         return None
@@ -478,25 +477,30 @@ def unattributed_responses(analyzer, analysis_type):
         column = 'Facilitator' if 'Facilitator' in df.columns else 'Instructor'
         if column not in df.columns:
             return None
-        missing = int(_is_blank(df[column]).sum())
-        reason = 'no facilitator or instructor'
-        fix = ('In Qualtrics, make sure every response has the facilitator question (Q1) '
-               'answered or the Instructor embedded-data field filled, then export again.')
+        unassigned = df[column].astype(str).str.strip() == UNASSIGNED_INSTRUCTOR
+        reason = 'had no facilitator or instructor'
+        where = f'the "{UNASSIGNED_INSTRUCTOR}" report'
+        fix = ('To credit them to the right person, make sure every response has the '
+               'facilitator question (Q1) answered or the Instructor embedded-data field '
+               'filled in Qualtrics, then export again.')
     else:
-        columns = [c for c in ('CourseNumber', 'CourseSectionNumber', 'CourseTitle')
-                   if c in df.columns]
-        if not columns:
+        unassigned = None
+        for column, label in UNASSIGNED_VALUES.items():
+            if column in df.columns:
+                match = df[column].astype(str).str.strip() == label
+                unassigned = match if unassigned is None else unassigned | match
+        if unassigned is None:
             return None
-        blank = _is_blank(df[columns[0]])
-        for c in columns[1:]:
-            blank = blank | _is_blank(df[c])
-        missing = int(blank.sum())
-        reason = 'no course number, section or course title'
-        fix = ('In Qualtrics, make sure the CourseNumber, CourseSectionNumber and CourseTitle '
-               'embedded-data fields are filled for every response, then export again.')
-    if missing == 0:
+        reason = 'had no course number, section or course title'
+        where = 'reports labelled "Unassigned"'
+        fix = ('To file them under the right section, make sure the CourseNumber, '
+               'CourseSectionNumber and CourseTitle embedded-data fields are filled for '
+               'every response in Qualtrics, then export again.')
+    count = int(unassigned.sum())
+    if count == 0:
         return None
-    return {'missing': missing, 'total': int(len(df)), 'reason': reason, 'fix': fix}
+    return {'missing': count, 'total': int(len(df)), 'reason': reason,
+            'where': where, 'fix': fix}
 
 
 def prepare_report_manifest(sid, pdf_files):
@@ -621,14 +625,14 @@ def upload_file():
             os.path.getsize(os.path.join(session_folder, name))
             for name in pdf_files
         )
-        if len(pdf_files) > MAX_REPORT_COUNT or result_bytes > MAX_RESULTS_BYTES:
+        if result_bytes > MAX_RESULTS_BYTES:
             delete_session_folder(sid)
             session.pop('result_sid', None)
-            audit('upload_too_many_reports', analysis_type=analysis_type,
+            audit('upload_results_too_large', analysis_type=analysis_type,
                   report_count=len(pdf_files))
-            flash(f'This file would produce {len(pdf_files)} reports, more than the '
-                  f'{MAX_REPORT_COUNT} that can be generated at once. In Qualtrics, '
-                  'filter the export to fewer courses or a shorter date range and try again.')
+            flash(f'The {len(pdf_files)} reports from this file are too large to keep on the '
+                  'server at once. In Qualtrics, split the export (for example by term) and '
+                  'upload each part.')
             return redirect('/')
         report_records = prepare_report_manifest(sid, pdf_files)
 

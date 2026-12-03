@@ -83,6 +83,16 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(rows[0].count('CourseTitle'), 1)
         self.assertIn('Course Title', rows[0])
 
+    def test_responses_without_instructor_or_course_are_labelled(self):
+        data = [list(r) for r in DATA]
+        data[0][HEADER.index('Q1')] = ''
+        data[1][HEADER.index('CourseSectionNumber')] = ''
+        rows = self.normalize(encode([HEADER] + data))
+        header = rows[0]
+        self.assertEqual(rows[1][header.index('Instructor')], 'Unassigned instructor')
+        self.assertEqual(rows[2][header.index('Instructor')], '')  # Q1 has a name
+        self.assertEqual(rows[2][header.index('CourseSectionNumber')], 'Unassigned section')
+
     def test_missing_response_id_is_generated(self):
         keep = [i for i, h in enumerate(HEADER) if h != 'ResponseId']
         rows = self.normalize(encode([[r[i] for i in keep] for r in [HEADER] + DATA]))

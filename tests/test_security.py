@@ -192,7 +192,7 @@ class CourseInsightsSecurityTests(unittest.TestCase):
         token = self.csrf_token('/')
         with (
             mock.patch.object(app_module, 'SurveyAnalysisPDFSystem', DummyAnalyzer),
-            mock.patch.object(app_module, 'MAX_REPORT_COUNT', 0),
+            mock.patch.object(app_module, 'MAX_RESULTS_BYTES', 0),
         ):
             response = self.client.post(
                 '/upload',

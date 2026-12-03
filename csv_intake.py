@@ -51,6 +51,17 @@ _DIRECT_IDENTIFIER_COLUMNS = {
 # Responses Qualtrics records that did not come from a student.
 _NON_RESPONSE_STATUSES = {'survey preview', 'survey test', 'spam'}
 
+# Labels for responses that are missing who taught them or which course they
+# belong to. Such responses still get a report, under these names, rather than
+# being left out.
+UNASSIGNED_INSTRUCTOR = 'Unassigned instructor'
+UNASSIGNED_VALUES = {
+    'CourseTitle': 'Unassigned course',
+    'CourseNumber': 'Unassigned',
+    'CourseSectionNumber': 'Unassigned section',
+}
+_LIKERT_WORDS = ('agree', 'disagree', 'neutral', 'useful', 'satisfied')
+
 _COURSE_PLACEHOLDERS = {
     'CourseTitle': 'Untitled course',
     'CourseNumber': 'Course',
@@ -165,6 +176,35 @@ def _response_rows(body, header):
     return body[:start], body[start:]
 
 
+def _q1_is_facilitator(header, body):
+    """Q1 holds the facilitator in some templates; elsewhere it is a rating."""
+    if 'Q1' not in header:
+        return False
+    i = header.index('Q1')
+    values = [r[i].strip().lower() for r in body if r[i].strip()][:20]
+    return bool(values) and not any(w in v for v in values for w in _LIKERT_WORDS)
+
+
+def _label_unassigned(header, extra_headers, body):
+    """Give responses with no instructor or course details a labelled group."""
+    for column, label in UNASSIGNED_VALUES.items():
+        i = header.index(column)
+        for row in body:
+            if not row[i].strip():
+                row[i] = label
+
+    q1 = header.index('Q1') if _q1_is_facilitator(header, body) else None
+    if 'Instructor' not in header:
+        header.append('Instructor')
+        extra_headers = [r + ['Instructor'] for r in extra_headers]
+        body = [r + [''] for r in body]
+    i = header.index('Instructor')
+    for row in body:
+        if not row[i].strip() and (q1 is None or not row[q1].strip()):
+            row[i] = UNASSIGNED_INSTRUCTOR
+    return header, extra_headers, body
+
+
 def normalize_upload(path):
     """Rewrite the CSV at ``path`` in place in the form the analyzers expect."""
     with open(path, 'rb') as fh:
@@ -212,6 +252,8 @@ def normalize_upload(path):
             header.append(column)
             extra_headers = [r + [column] for r in extra_headers]
             body = [r + [placeholder] for r in body]
+
+    header, extra_headers, body = _label_unassigned(header, extra_headers, body)
 
     with open(path, 'w', encoding='utf-8', newline='') as fh:
         writer = csv.writer(fh)
