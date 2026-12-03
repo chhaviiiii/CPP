@@ -47,6 +47,25 @@ The application generates PDF reports (per instructor or per course section),
 available as individual downloads or a single ZIP. Reports are held only for the
 retention window described below and are never written to a database.
 
+## Run on your own computer (Docker)
+
+Survey data never leaves the computer: the app is reachable only from this machine,
+and uploads and reports are held in memory inside the container.
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it.
+2. In this folder, copy `.env.example` to `.env` and fill in a password, your CWL
+   username and a secret key (`openssl rand -hex 32`).
+3. Start it once from a terminal in this folder:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+4. Open <http://127.0.0.1:8765> and sign in.
+
+After the first start, CourseInsights appears in Docker Desktop under **Containers**,
+where it can be started, stopped or opened (click the `8765` port link) without a terminal.
+
 ## Samples
 
 The [`samples/`](samples/) folder has a synthetic Qualtrics export and the PDFs both report types produce from it, including examples of small-group suppression and contact-detail redaction. See [samples/README.md](samples/README.md).

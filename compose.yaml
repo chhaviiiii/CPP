@@ -1,0 +1,19 @@
+# Run CourseInsights on this computer only:  docker compose up -d
+# Then open http://127.0.0.1:8765  (stop with: docker compose down)
+# Survey data stays on this machine. Uploads and reports live in memory
+# (tmpfs) inside the container and are gone when it stops.
+services:
+  courseinsights:
+    build: .
+    image: courseinsights:local
+    container_name: courseinsights
+    ports:
+      - "127.0.0.1:8765:8080"   # reachable from this computer only
+    env_file: .env              # APP_PASSWORD, AUTHORIZED_OPERATORS, SECRET_KEY
+    read_only: true
+    tmpfs:
+      - /tmp:rw,size=256m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    restart: unless-stopped
