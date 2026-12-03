@@ -58,7 +58,9 @@ data/
 
 # Generated PDFs
 *.pdf
-!pia/CourseInsights_PIA_Responses_2026-09-09.pdf
+
+# Privacy impact assessment documents are kept outside the repository
+pia/
 
 # Synthetic sample data and reports (no real survey data)
 !samples/sample_qualtrics_export.csv

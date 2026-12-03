@@ -1,3 +1,2 @@
 -r requirements.in
 -r requirements-dev.txt
--r pia/requirements.txt

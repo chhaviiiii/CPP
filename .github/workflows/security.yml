@@ -29,8 +29,6 @@ jobs:
           APP_PASSWORD: ci-test-password
           SECRET_KEY: ci-test-secret
         run: python -m unittest discover -s tests -v
-      - name: Render PIA evidence package
-        run: python pia/generate_pia_outputs.py
       - name: Audit dependencies
         run: pip-audit -r requirements.txt
       - name: Static application security scan

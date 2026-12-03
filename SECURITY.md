@@ -36,9 +36,9 @@ path during PIA close-out.
    filesystem contents.
 7. Document scope, affected individuals/data, actions, and required notices.
 
-The historical survey/report objects documented in
-`pia/Git_History_Incident_Remediation.md` are a current potential privacy
-incident. Branch histories were rewritten on 9 September 2026 after repository-
+Historical survey/report objects in Git history (documented in the
+Git-history incident record kept with the PIA documents) are a current
+potential privacy incident. Branch histories were rewritten on 9 September 2026 after repository-
 owner authorization. Do not reuse an old clone or merge an old branch. GitHub
 Support pull-ref/cache purge and UBC incident/privacy review remain required.
 

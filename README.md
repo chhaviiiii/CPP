@@ -92,7 +92,6 @@ The [`samples/`](samples/) folder has a synthetic Qualtrics export and the PDFs 
 ├── templates/                               # HTML templates
 ├── static/                                  # CSS, JavaScript, self-hosted vendor assets
 ├── tests/                                   # Security and privacy regression tests
-├── pia/                                     # Privacy impact assessment package
 ├── Dockerfile, fly.toml                     # Production container and Fly.io config
 ├── requirements.in / requirements.txt       # Production dependencies (hash-locked)
 ├── requirements-ci.in / requirements-ci.txt # CI dependencies (hash-locked)
@@ -159,7 +158,7 @@ Regenerate the CI lock from `requirements-ci.in` using the same options.
 The GitHub workflow also builds the production image, emits an SPDX SBOM, and
 fails on fixed high/critical container vulnerabilities.
 
-See `SECURITY.md` for incident handling and
-`pia/CourseInsights_PIA_Responses_2026-09-09.pdf` for the current PIA package.
+See `SECURITY.md` for incident handling. Privacy impact assessment documents
+are maintained outside this repository.
 
 
