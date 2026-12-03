@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}Upload Survey Data - CourseInsights{% endblock %}
+{% block tour_page %}upload{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -25,7 +26,7 @@
 
                     <!-- Drop Zone -->
                     <div class="mb-4">
-                        <div class="upload-area" id="uploadArea">
+                        <div class="upload-area" id="uploadArea" data-tour-step="1" data-tour-title="Add your Qualtrics export" data-tour-text="In Qualtrics, use Data &amp; Analysis → Export Data → CSV with “Export labels” selected. Drop the file here or click Browse files.">
                             <div class="feature-icon lg mx-auto mb-3" id="uploadIcon">
                                 <i class="fas fa-file-csv"></i>
                             </div>
@@ -41,7 +42,7 @@
                     <!-- Analysis Type -->
                     <div class="mb-4">
                         <label class="form-label">Report type</label>
-                        <div class="row g-3">
+                        <div class="row g-3" data-tour-step="2" data-tour-title="Choose a report type" data-tour-text="Instructor reports give one PDF per instructor across their courses. Course section analysis gives one PDF per section.">
                             <div class="col-md-6">
                                 <div class="card option-card h-100" id="card-instructor">
                                     <div class="card-body">
@@ -79,14 +80,14 @@
 
                     <!-- Submit -->
                     <div class="d-grid">
-                        <button type="submit" class="btn btn-primary btn-lg" id="uploadBtn">
+                        <button type="submit" class="btn btn-primary btn-lg" id="uploadBtn" data-tour-step="3" data-tour-title="Generate the reports" data-tour-text="Large files can take a few minutes. Keep this tab open until the results page appears.">
                             Generate reports
                         </button>
                     </div>
 
                 </form>
 
-                <p class="text-muted small mt-3 mb-0">
+                <p class="text-muted small mt-3 mb-0" data-tour-step="4" data-tour-title="How your data is handled" data-tour-text="The CSV is deleted as soon as processing finishes, and reports are removed after download or within an hour. Small groups have comments and demographics withheld.">
                     <i class="fas fa-info-circle me-1"></i>
                     Uploaded CSVs are deleted immediately after processing. Generated reports
                     are deleted when a download response is prepared or within one hour. Comments and demographics
@@ -96,7 +97,7 @@
         </div>
 
         <!-- Help -->
-        <div class="card mt-3">
+        <div class="card mt-3" data-tour-step="5" data-tour-title="Check the file format" data-tour-text="If generation fails, confirm the export has these columns. You can reopen this guide any time from the Guide button.">
             <div class="card-header">
                 <h5>Expected CSV format</h5>
             </div>

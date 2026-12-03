@@ -321,3 +321,73 @@ footer p { font-size: 0.85rem; }
 ::-webkit-scrollbar-track { background: var(--surface); }
 ::-webkit-scrollbar-thumb { background: #cfd4dd; border-radius: 5px; }
 ::-webkit-scrollbar-thumb:hover { background: #b6bcc7; }
+
+/* ── Guided tour ────────────────────────────────────────── */
+.tour-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1060;
+    background: transparent;
+}
+
+.tour-spotlight {
+    position: fixed;
+    z-index: 1061;
+    border-radius: var(--radius);
+    box-shadow: 0 0 0 9999px rgba(16, 24, 40, 0.45);
+    outline: 2px solid #fff;
+    pointer-events: none;
+    transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
+}
+
+.tour-popover {
+    position: fixed;
+    z-index: 1062;
+    width: min(340px, calc(100vw - 32px));
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 12px 32px rgba(16, 24, 40, 0.18);
+    padding: 1rem 1.1rem 0.85rem;
+}
+
+.tour-counter {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 0.35rem;
+}
+
+.tour-title {
+    font-size: 1rem;
+    margin: 0 0 0.35rem;
+}
+
+.tour-text {
+    font-size: 0.88rem;
+    color: var(--text-muted);
+    margin: 0 0 0.9rem;
+}
+
+.tour-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.tour-nav { display: flex; gap: 0.4rem; }
+
+.tour-skip {
+    padding-left: 0;
+    color: var(--text-muted);
+    text-decoration: none;
+}
+
+.tour-skip:hover { color: var(--ubc-blue); }
+
+@media (prefers-reduced-motion: reduce) {
+    .tour-spotlight { transition: none; }
+}

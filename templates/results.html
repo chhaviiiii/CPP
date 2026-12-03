@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}Analysis Results - CourseInsights{% endblock %}
+{% block tour_page %}results{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -28,14 +29,14 @@
         <div class="row g-2 mb-4">
             <div class="col-sm-6">
                 <a href="{{ url_for('download_all', sid=session_id) }}"
-                   class="btn btn-primary btn-lg w-100">
+                   class="btn btn-primary btn-lg w-100" data-tour-step="1" data-tour-title="Download everything" data-tour-text="Get every report in one ZIP. Download promptly: reports are deleted once downloaded or after one hour.">
                     <i class="fas fa-download me-2"></i>Download all (ZIP)
                 </a>
             </div>
             <div class="col-sm-6">
                 <form method="post" action="{{ url_for('discard_session', sid=session_id) }}">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn btn-outline-secondary btn-lg w-100">
+                    <button type="submit" class="btn btn-outline-secondary btn-lg w-100" data-tour-step="3" data-tour-title="Start over when you are done" data-tour-text="This deletes the current reports from the server right away and takes you back to upload another file.">
                         <i class="fas fa-upload me-2"></i>Analyze another file
                     </button>
                 </form>
@@ -45,7 +46,7 @@
         <div class="row g-4">
             <!-- File list -->
             <div class="col-lg-8">
-                <div class="card">
+                <div class="card" data-tour-step="2" data-tour-title="Or pick individual reports" data-tour-text="Each card is one PDF, named with the course, section and dates so it is easy to file.">
                     <div class="card-header">
                         <h5>Reports ({{ total_files }})</h5>
                     </div>
