@@ -1,0 +1,24 @@
+# Only app.py, privacy_controls.py, the two analyzers, templates/ and static/
+# are copied into the image (see Dockerfile). Keep everything else out of the
+# build context, especially data, secrets and git history.
+.git/
+.github/
+.claude/
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+data/
+uploads/
+results/
+samples/
+tests/
+pia/
+*.csv
+*.pdf
+*.docx
+*.md
+*.sh

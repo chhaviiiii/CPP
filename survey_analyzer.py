@@ -4,6 +4,8 @@ Automated Survey Analysis System - PDF Version
 Generates professional PDF reports for each course facilitator
 """
 
+from html import escape as _html_escape
+
 import pandas as pd
 import numpy as np
 from collections import Counter
@@ -24,6 +26,16 @@ from privacy_controls import (
     sanitize_comment,
     scrub_direct_identifiers,
 )
+
+def xml_escape(text):
+    """Escape &, < and > for ReportLab paragraph markup."""
+    return _html_escape(text, quote=False)
+
+
+def _join_labels(values):
+    """Join report labels for ReportLab markup: coerce to text and escape &, <, >."""
+    return ', '.join(xml_escape(str(v)) for v in values if str(v).strip())
+
 
 def _progress(*args, **kwargs):
     """Intentionally a no-op: report content (e.g. instructor names, file
@@ -702,7 +714,7 @@ class SurveyAnalysisPDFSystem:
                 'Not very useful',
                 'Not useful at all'
             ]
-        elif 'interested' in question_text.lower() or 'Q9' in question_text:
+        elif 'interested' in question_text.lower() or 'interest in attending' in question_text.lower() or 'Q9' in question_text:
             return [
                 'Very interested',
                 'Somewhat interested',
@@ -755,6 +767,8 @@ class SurveyAnalysisPDFSystem:
                 '10-14 years',
                 '15+ years'
             ]
+        elif 'affiliation' in question_text.lower() or 'Q22' in question_text:
+            return ['Yes', 'No']
         elif 'testimonial' in question_text.lower() or 'Q24' in question_text:
             return [
                 'Yes',
@@ -780,6 +794,12 @@ class SurveyAnalysisPDFSystem:
             # Create vertical table data
             table_data = [['Response', 'Count', 'Percentage']]  # Header row
             
+            # Keep any observed answers that are not part of the predefined scale.
+            all_options = list(all_options) + [
+                str(opt) for opt in data['distribution']
+                if str(opt).strip() and str(opt) not in all_options
+            ]
+
             # Add each option as a row
             for option in all_options:
                 count = data['distribution'].get(option, 0)
@@ -841,24 +861,29 @@ class SurveyAnalysisPDFSystem:
         elif question_group == 'component':
             questions = ['Q6_1', 'Q6_2', 'Q6_3', 'Q6_4', 'Q6_5']
         
-        # Likert scale options
-        likert_options = ['Strongly Disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly Agree']
-        
+        # Response scale for this group, ordered from least to most positive.
+        if question_group == 'component':
+            likert_options = ['Not useful at all', 'Not very useful', 'Neutral', 'Somewhat useful', 'Very useful']
+        else:
+            likert_options = ['Strongly Disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly Agree']
+
+        cell_style = ParagraphStyle('TableCell', parent=self.styles['Normal'], fontName='Helvetica',
+                                    fontSize=7, leading=8.5)
+        head_style = ParagraphStyle('TableHead', parent=cell_style, fontName='Helvetica-Bold',
+                                    alignment=TA_CENTER)
+
         # Create table header
-        table_data = [['Statement'] + likert_options + ['Total']]
+        table_data = [[Paragraph('Statement', ParagraphStyle('TableHeadLeft', parent=head_style, alignment=TA_LEFT))]
+                      + [Paragraph(opt, head_style) for opt in likert_options]
+                      + [Paragraph('Total', head_style)]]
         
         # Add each question as a row
         for q_code in questions:
             if q_code in analysis['responses']:
                 data = analysis['responses'][q_code]
                 if data['type'] == 'categorical':
-                    # Get the question text (shortened)
-                    question_text = data['question']
-                    if len(question_text) > 60:
-                        question_text = question_text[:57] + "..."
-                    
-                    # Create row data
-                    row = [question_text]
+                    # Statement text wraps inside its cell instead of being truncated.
+                    row = [Paragraph(xml_escape(str(data['question'])), cell_style)]
                     total_responses = data['count']
                     
                     # Add counts for each Likert option
@@ -872,7 +897,8 @@ class SurveyAnalysisPDFSystem:
                     table_data.append(row)
         
         # Create table with appropriate column widths
-        col_widths = [2.5*inch] + [0.8*inch] * len(likert_options) + [0.6*inch]
+        # A4 with 1-inch margins leaves ~6.27in; keep the table inside it.
+        col_widths = [2.05*inch] + [0.72*inch] * len(likert_options) + [0.55*inch]
         table = Table(table_data, colWidths=col_widths)
         table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.lightgrey),
@@ -1147,6 +1173,15 @@ class SurveyAnalysisPDFSystem:
         cleaned = cleaned.strip('._-')
         return (cleaned or fallback)[:80]
 
+    def _report_year(self, analysis):
+        """Year shown in report titles: taken from the course dates, else the current year."""
+        for key in ('start_dates', 'end_dates'):
+            for value in analysis.get(key) or []:
+                text = str(value)
+                if len(text) >= 4 and text[:4].isdigit():
+                    return text[:4]
+        return str(datetime.now().year)
+
     def create_descriptive_filename(self, analysis):
         """Create a descriptive filename based on course metadata"""
         from datetime import datetime
@@ -1293,15 +1328,15 @@ class SurveyAnalysisPDFSystem:
             courses = analysis.get('courses', [])
             if len(courses) == 1:
                 # Single course
-                title_text = f"{analysis['group_name']} - {courses[0]} - 2025"
+                title_text = f"{analysis['group_name']} - {courses[0]} - {self._report_year(analysis)}"
             else:
-                title_text = f"{analysis['group_name']} - Course Analysis - 2025"
+                title_text = f"{analysis['group_name']} - Course Analysis - {self._report_year(analysis)}"
         elif analysis['separation_method'] == 'course_title':
-            title_text = f"{analysis['group_name']} - Course Analysis - 2025"
+            title_text = f"{analysis['group_name']} - Course Analysis - {self._report_year(analysis)}"
         elif analysis['separation_method'] == 'course_code':
-            title_text = f"{analysis['group_name']} - Course Code Analysis - 2025"
+            title_text = f"{analysis['group_name']} - Course Code Analysis - {self._report_year(analysis)}"
         else:
-            title_text = f"{analysis['group_name']} - Analysis - 2025"
+            title_text = f"{analysis['group_name']} - Analysis - {self._report_year(analysis)}"
         
         title = Paragraph(title_text, self.styles['CustomTitle'])
         story.append(title)
@@ -1327,21 +1362,21 @@ class SurveyAnalysisPDFSystem:
         
         if analysis['separation_method'] == 'facilitator':
             if analysis.get('courses'):
-                story.append(Paragraph(f"<b>Courses Taught:</b> {', '.join(analysis['courses'])}", self.styles['BulletPoint']))
+                story.append(Paragraph(f"<b>Courses Taught:</b> {_join_labels(analysis['courses'])}", self.styles['BulletPoint']))
             if analysis.get('course_numbers'):
-                story.append(Paragraph(f"<b>Course Numbers:</b> {', '.join(analysis['course_numbers'])}", self.styles['BulletPoint']))
+                story.append(Paragraph(f"<b>Course Numbers:</b> {_join_labels(analysis['course_numbers'])}", self.styles['BulletPoint']))
             if analysis.get('section_numbers'):
-                story.append(Paragraph(f"<b>Section Numbers:</b> {', '.join(analysis['section_numbers'])}", self.styles['BulletPoint']))
+                story.append(Paragraph(f"<b>Section Numbers:</b> {_join_labels(analysis['section_numbers'])}", self.styles['BulletPoint']))
         elif analysis['separation_method'] == 'course_title':
             if analysis.get('instructors'):
-                story.append(Paragraph(f"<b>Instructors:</b> {', '.join(analysis['instructors'])}", self.styles['BulletPoint']))
+                story.append(Paragraph(f"<b>Instructors:</b> {_join_labels(analysis['instructors'])}", self.styles['BulletPoint']))
             if analysis.get('course_codes'):
-                story.append(Paragraph(f"<b>Course Codes:</b> {', '.join(analysis['course_codes'])}", self.styles['BulletPoint']))
+                story.append(Paragraph(f"<b>Course Codes:</b> {_join_labels(analysis['course_codes'])}", self.styles['BulletPoint']))
         elif analysis['separation_method'] == 'course_code':
             if analysis.get('course_titles'):
-                story.append(Paragraph(f"<b>Course Titles:</b> {', '.join(analysis['course_titles'])}", self.styles['BulletPoint']))
+                story.append(Paragraph(f"<b>Course Titles:</b> {_join_labels(analysis['course_titles'])}", self.styles['BulletPoint']))
             if analysis.get('instructors'):
-                story.append(Paragraph(f"<b>Instructors:</b> {', '.join(analysis['instructors'])}", self.styles['BulletPoint']))
+                story.append(Paragraph(f"<b>Instructors:</b> {_join_labels(analysis['instructors'])}", self.styles['BulletPoint']))
         
         story.append(Paragraph(f"<b>Survey Responses:</b> {analysis['total_responses']} completed surveys received", self.styles['BulletPoint']))
         

@@ -60,6 +60,10 @@ data/
 *.pdf
 !pia/CourseInsights_PIA_Responses_2026-09-09.pdf
 
+# Synthetic sample data and reports (no real survey data)
+!samples/sample_qualtrics_export.csv
+!samples/reports/**/*.pdf
+
 .env
 .venv/
 .claude/

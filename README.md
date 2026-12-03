@@ -47,6 +47,10 @@ The application generates PDF reports (per instructor or per course section),
 available as individual downloads or a single ZIP. Reports are held only for the
 retention window described below and are never written to a database.
 
+## Samples
+
+The [`samples/`](samples/) folder has a synthetic Qualtrics export and the PDFs both report types produce from it, including examples of small-group suppression and contact-detail redaction. See [samples/README.md](samples/README.md).
+
 ## Web Interface Features
 
 - **Easy File Upload**: Drag and drop or click to upload CSV files
