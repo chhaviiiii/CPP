@@ -50,21 +50,24 @@ retention window described below and are never written to a database.
 ## Run on your own computer (Docker)
 
 Survey data never leaves the computer: the app is reachable only from this machine,
-and uploads and reports are held in memory inside the container.
+and uploads and reports are held in memory inside the container. There is no
+sign-in in this mode; the computer's own login is the access control.
 
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it.
-2. In this folder, copy `.env.example` to `.env` and fill in a password, your CWL
-   username and a secret key (`openssl rand -hex 32`).
-3. Start it once from a terminal in this folder:
+2. Start it once from a terminal in this folder:
 
    ```bash
    docker compose up -d --build
    ```
 
-4. Open <http://127.0.0.1:8765> and sign in.
+3. Open <http://127.0.0.1:8765>.
 
-After the first start, CourseInsights appears in Docker Desktop under **Containers**,
-where it can be started, stopped or opened (click the `8765` port link) without a terminal.
+After the first start, use Docker Desktop's **Containers** list: the `courseinsights`
+row has start/stop buttons and an `8765:8080` link that opens the app. Do not start
+copies from **Images → Run**; they have no port and cannot be opened.
+
+`LOCAL_MODE` is refused on any hosted (production) deployment, which always
+requires the password and an approved operator.
 
 ## Samples
 

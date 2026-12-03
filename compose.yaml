@@ -1,5 +1,6 @@
 # Run CourseInsights on this computer only:  docker compose up -d
 # Then open http://127.0.0.1:8765  (stop with: docker compose down)
+# No sign-in: only this computer can reach it, so its own login protects it.
 # Survey data stays on this machine. Uploads and reports live in memory
 # (tmpfs) inside the container and are gone when it stops.
 services:
@@ -9,7 +10,8 @@ services:
     container_name: courseinsights
     ports:
       - "127.0.0.1:8765:8080"   # reachable from this computer only
-    env_file: .env              # APP_PASSWORD, AUTHORIZED_OPERATORS, SECRET_KEY
+    environment:
+      LOCAL_MODE: "1"           # single user on this computer: no sign-in
     read_only: true
     tmpfs:
       - /tmp:rw,size=256m,mode=1777
@@ -17,3 +19,8 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8080/health', headers={'Host': '127.0.0.1'}))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s

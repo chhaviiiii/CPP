@@ -193,7 +193,20 @@ def _sweep_on_request():
 
 
 # ── Password gate ─────────────────────────────────────────────────────────────
+# Local mode: single-user run on the operator's own computer (Docker on
+# 127.0.0.1), where the computer's own login is the access control. It is
+# refused on any production/hosted deployment.
+LOCAL_MODE = os.environ.get('LOCAL_MODE', '').strip().lower() in ('1', 'true', 'yes')
+if LOCAL_MODE and IS_PRODUCTION:
+    raise RuntimeError('LOCAL_MODE cannot be used in production.')
+if LOCAL_MODE:
+    # Accept only loopback Host headers, so other websites cannot reach the
+    # local app through the browser (DNS rebinding).
+    app.config['TRUSTED_HOSTS'] = ['127.0.0.1', 'localhost']
+
 APP_PASSWORD = os.environ.get('APP_PASSWORD', '')
+if LOCAL_MODE and not APP_PASSWORD:
+    APP_PASSWORD = secrets.token_urlsafe(32)  # internal only; never entered
 if IS_PRODUCTION and not APP_PASSWORD:
     raise RuntimeError('APP_PASSWORD must be set in production.')
 
@@ -209,6 +222,8 @@ def parse_authorized_operators(raw=None):
 
 
 AUTHORIZED_OPERATORS = parse_authorized_operators()
+if LOCAL_MODE:
+    AUTHORIZED_OPERATORS = AUTHORIZED_OPERATORS | {'local'}
 if IS_PRODUCTION and not AUTHORIZED_OPERATORS:
     raise RuntimeError('AUTHORIZED_OPERATORS must be set in production.')
 
@@ -242,6 +257,22 @@ def authenticated_session():
     )
 
 
+@app.before_request
+def local_mode_session():
+    """In local mode, treat the computer's user as signed in."""
+    if LOCAL_MODE and not authenticated_session():
+        session.clear()
+        session.permanent = True
+        session['authenticated'] = True
+        session['operator'] = 'local'
+        session['credential_version'] = credential_version()
+
+
+@app.context_processor
+def inject_local_mode():
+    return {'local_mode': LOCAL_MODE}
+
+
 def login_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
@@ -257,6 +288,8 @@ def login_required(f):
 @app.route('/login', methods=['GET', 'POST'])
 @limiter.limit('5 per 15 minutes', methods=['POST'])
 def login():
+    if LOCAL_MODE:
+        return redirect('/')
     if request.method == 'POST':
         supplied = request.form.get('password', '')
         operator = request.form.get('operator', '').strip()
