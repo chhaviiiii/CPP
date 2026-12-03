@@ -18,6 +18,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT, TA_JUSTIFY
+from csv_intake import count_answers, single_options
 from privacy_controls import (
     apply_disclosure_controls,
     below_threshold,
@@ -179,6 +180,7 @@ class SurveyAnalysisPDFSystem:
         
         # Auto-detect and clean CSV format
         self.detect_and_clean_csv_format()
+        self.remap_standard_layout()
         
         # Handle different CSV structures
         self.standardize_columns()
@@ -191,6 +193,66 @@ class SurveyAnalysisPDFSystem:
         _progress(f"✅ Loaded {len(self.df)} survey responses")
         return self.df
     
+    # The Cloud/AI/Cyber survey numbers its questions differently from the
+    # CompSci template this report was built around. Map each question to the
+    # template question with the same meaning, and use the survey's own wording.
+    STANDARD_LAYOUT_MAP = {
+        **{f'Q1_{i}': f'Q2_{i}' for i in range(1, 7)},   # instructor statements
+        'Q2': 'Q3',                                        # comments about instructor
+        **{f'Q3_{i}': f'Q4_{i}' for i in range(1, 8)},   # course statements
+        **{f'Q4_{i}': f'Q6_{i}' for i in range(1, 7)},   # component usefulness
+        'Q5': 'Q11',    # course difficulty
+        'Q7': 'Q12',    # most helpful parts
+        'Q8': 'Q13',    # parts that could be improved
+        'Q16': 'Q5',    # additional comments about the course
+        'Q12': 'Q17',   # employment status
+        'Q14': 'Q21',   # education
+        'Q15': 'Q22',   # previous UBC affiliation
+        'Q17': 'Q24',   # testimonial
+    }
+    STANDARD_LAYOUT_LABELS = {
+        'Q2_1': 'Made it clear what students were expected to learn',
+        'Q2_2': 'Communicated the subject matter effectively',
+        'Q2_3': 'Helped inspire interest in learning the subject matter',
+        'Q2_4': 'Evaluation of student learning was fair',
+        'Q2_5': 'Showed concern for student learning',
+        'Q2_6': 'Overall, the instructor was effective',
+        'Q3': 'Additional comments about the instructor',
+        'Q4_1': 'Course description accurately reflected content',
+        'Q4_2': 'Online course modules were easy to follow',
+        'Q4_3': 'Course content applicable to career or personal goals',
+        'Q4_4': 'Course materials increased knowledge and skills',
+        'Q4_5': 'Course was the right level of difficulty',
+        'Q4_6': 'Course pace was appropriate',
+        'Q4_7': 'Overall, satisfied with the course',
+        'Q5': 'Additional feedback about the course',
+        'Q6_1': 'Usefulness: Lectures and presentations',
+        'Q6_2': 'Usefulness: Hands-on exercises and labs',
+        'Q6_3': 'Usefulness: Reading materials and resources',
+        'Q6_4': 'Usefulness: Assignments and projects',
+        'Q6_5': 'Usefulness: Discussions and interactions',
+        'Q6_6': 'Usefulness: Overall course components',
+        'Q12': 'Most helpful parts of the course',
+        'Q13': 'Parts of the course that could be improved',
+    }
+
+    def remap_standard_layout(self):
+        """Translate Cloud/AI/Cyber-layout columns to this report's question codes."""
+        columns = set(self.df.columns)
+        if not ({'Q1_1', 'Q3_1'} <= columns) or 'Q2_1' in columns:
+            return
+        renames = {}
+        for col in self.df.columns:
+            if col in self.STANDARD_LAYOUT_MAP:
+                renames[col] = self.STANDARD_LAYOUT_MAP[col]
+            elif re.match(r'^Q\d', str(col)):
+                renames[col] = f'CS_{col}'   # questions this report does not use
+        self.df = self.df.rename(columns=renames)
+        self.questions = dict(self.questions)
+        for code in ('Q2_7', 'Q7_1', 'Q8_1', 'Q9', 'Q10', 'Q14', 'Q15', 'Q18', 'Q19', 'Q20'):
+            self.questions.pop(code, None)
+        self.questions.update(self.STANDARD_LAYOUT_LABELS)
+
     def detect_and_clean_csv_format(self):
         """Auto-detect CSV format and clean metadata rows"""
         _progress("🔍 Auto-detecting CSV format...")
@@ -593,7 +655,7 @@ class SurveyAnalysisPDFSystem:
                                 'responses': responses.tolist()
                             }
                         else:  # Categorical questions
-                            response_counts = Counter(responses)
+                            response_counts = count_answers(responses, self._answer_options(q_code))
                             total_responses = len(responses)
                             analysis['responses'][q_code] = {
                                 'question': q_desc,
@@ -606,6 +668,14 @@ class SurveyAnalysisPDFSystem:
         
         return analysis
     
+    def _answer_options(self, q_code):
+        """Single answer options for a question across the whole file (cached)."""
+        cache = self.__dict__.setdefault('_option_cache', {})
+        if q_code not in cache:
+            column = self.df[q_code] if q_code in self.df.columns else []
+            cache[q_code] = single_options(column)
+        return cache[q_code]
+
     def analyze_course_specific_data(self, facilitator_name, course_title):
         """Analyze data for a specific facilitator and course combination"""
         # Filter data for this specific facilitator and course
@@ -658,7 +728,7 @@ class SurveyAnalysisPDFSystem:
                                 }
                             else:
                                 # Fallback to categorical if numeric conversion fails
-                                response_counts = Counter(responses)
+                                response_counts = count_answers(responses, self._answer_options(q_code))
                                 total_responses = len(responses)
                                 analysis['responses'][q_code] = {
                                     'question': q_desc,
@@ -671,7 +741,7 @@ class SurveyAnalysisPDFSystem:
                                 }
                         except:
                             # Fallback to categorical if numeric conversion fails
-                            response_counts = Counter(responses)
+                            response_counts = count_answers(responses, self._answer_options(q_code))
                             total_responses = len(responses)
                             analysis['responses'][q_code] = {
                                 'question': q_desc,
@@ -684,7 +754,7 @@ class SurveyAnalysisPDFSystem:
                             }
                     else:
                         # Categorical question
-                        response_counts = Counter(responses)
+                        response_counts = count_answers(responses, self._answer_options(q_code))
                         total_responses = len(responses)
                         analysis['responses'][q_code] = {
                             'question': q_desc,
@@ -867,7 +937,7 @@ class SurveyAnalysisPDFSystem:
         elif question_group == 'course':
             questions = ['Q4_1', 'Q4_2', 'Q4_3', 'Q4_4', 'Q4_5', 'Q4_6', 'Q4_7']
         elif question_group == 'component':
-            questions = ['Q6_1', 'Q6_2', 'Q6_3', 'Q6_4', 'Q6_5']
+            questions = ['Q6_1', 'Q6_2', 'Q6_3', 'Q6_4', 'Q6_5', 'Q6_6']
         
         # Response scale for this group, ordered from least to most positive.
         if question_group == 'component':

@@ -20,6 +20,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT, TA_RIGHT, TA_JUSTIFY
+from csv_intake import count_answers, single_options
 from privacy_controls import (
     apply_disclosure_controls,
     below_threshold,
@@ -656,20 +657,11 @@ class ComprehensiveCourseSectionAnalysis:
                             'responses': responses.tolist()
                         }
                     else:  # Categorical questions (Q9, Q12, Q13, Q14, Q15, etc.)
-                        # For Q9, handle multi-select responses (comma-separated)
-                        if q_code == 'Q9':
-                            # Split comma-separated values and count each
-                            all_values = []
-                            for resp in responses:
-                                if pd.notna(resp) and str(resp).strip():
-                                    # Split by comma and clean each value
-                                    values = [v.strip() for v in str(resp).split(',') if v.strip()]
-                                    all_values.extend(values)
-                            response_counts = Counter(all_values)
-                            total_responses = len(all_values) if all_values else len(responses)
-                        else:
-                            response_counts = Counter(responses)
-                            total_responses = len(responses)
+                        # Multi-select answers are split into their options; the
+                        # total is the number of respondents, so percentages show
+                        # the share of respondents who chose each option.
+                        response_counts = count_answers(responses, self._answer_options(q_code))
+                        total_responses = len(responses)
                         
                         analysis['responses'][q_code] = {
                             'question': q_desc,
@@ -682,6 +674,14 @@ class ComprehensiveCourseSectionAnalysis:
         
         return analysis
     
+    def _answer_options(self, q_code):
+        """Single answer options for a question across the whole file (cached)."""
+        cache = self.__dict__.setdefault('_option_cache', {})
+        if q_code not in cache:
+            column = self.df[q_code] if q_code in self.df.columns else []
+            cache[q_code] = single_options(column)
+        return cache[q_code]
+
     def get_course_category(self, course_title):
         """Determine if course is AI or Cyber based on title"""
         course_lower = course_title.lower()

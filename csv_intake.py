@@ -311,3 +311,51 @@ def normalize_upload(path):
         writer.writerow(header)
         writer.writerows(extra_headers)
         writer.writerows(body)
+
+
+# ── Multi-select answers ──────────────────────────────────────────────────────
+# Qualtrics stores "select all that apply" answers in one cell, joined with
+# commas ("Too difficult,The right level"). Some single options contain commas
+# themselves ("Professional Degree (e.g., Doctor of Medicine, Pharmacy, Law)"),
+# so a cell is only split when every part is an option someone chose on its own.
+
+def _partition(value, options):
+    """Split ``value`` at commas into parts that are all in ``options``, or None."""
+    segments = value.split(',')
+    n = len(segments)
+    best = [None] * (n + 1)
+    best[0] = []
+    for end in range(1, n + 1):
+        for start in range(end):
+            if best[start] is None:
+                continue
+            part = ','.join(segments[start:end]).strip()
+            if part in options:
+                best[end] = best[start] + [part]
+                break
+    return best[n]
+
+
+def single_options(values):
+    """Answers that are options in their own right (not a combination of others)."""
+    seen = {str(v).strip() for v in values if str(v).strip() and str(v) != 'nan'}
+    singles = set()
+    for value in seen:
+        parts = _partition(value, seen - {value}) if ',' in value else None
+        if not parts or len(parts) < 2:
+            singles.add(value)
+    return singles
+
+
+def count_answers(responses, options):
+    """Count how many respondents chose each option, splitting multi-select cells."""
+    from collections import Counter
+    counts = Counter()
+    for response in responses:
+        text = str(response).strip()
+        if not text or text == 'nan':
+            continue
+        parts = _partition(text, options) if ',' in text and text not in options else None
+        for part in dict.fromkeys(parts or [text]):
+            counts[part] += 1
+    return counts
