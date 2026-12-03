@@ -6,6 +6,8 @@ Generates organized PDF reports for each course section
 Creates a well-structured output folder hierarchy
 """
 
+from html import escape as _html_escape
+
 import pandas as pd
 import numpy as np
 from collections import Counter
@@ -26,6 +28,16 @@ from privacy_controls import (
     sanitize_comment,
     scrub_direct_identifiers,
 )
+
+def xml_escape(text):
+    """Escape &, < and > for ReportLab paragraph markup."""
+    return _html_escape(text, quote=False)
+
+
+def _join_labels(values):
+    """Join report labels for ReportLab markup: coerce to text and escape &, <, >."""
+    return ', '.join(xml_escape(str(v)) for v in values if str(v).strip())
+
 
 def _progress(*args, **kwargs):
     """Intentionally a no-op: report content (e.g. instructor names, file
@@ -272,63 +284,48 @@ class ComprehensiveCourseSectionAnalysis:
         if compsci_format:
             _progress("📋 Detected CompSci Template format - mapping questions...")
             
-            # Map CompSci format to standard format
+            # Map the CompSci template onto the standard section-report schema by
+            # meaning. The rename is applied in one step so a column is never
+            # renamed twice (e.g. Q12 -> Q7 must not later become Q11).
             mapping = {
-                'Q1': 'Instructor',  # Instructor name/feedback
-                'Q2_1': 'Q1_1',  # Instructor made it clear
-                'Q2_2': 'Q1_2',  # Instructor communicated effectively
-                'Q2_3': 'Q1_3',  # Instructor inspired interest
-                'Q2_4': 'Q1_4',  # Evaluation was fair
-                'Q2_5': 'Q1_5',  # Instructor showed concern
-                'Q2_6': 'Q1_6',  # Instructor was effective
-                'Q2_7': 'Q1_7',  # Additional instructor questions
-                'Q3': 'Q2',     # Course comments
-                'Q4_1': 'Q4_1',  # Lectures
-                'Q4_2': 'Q4_2',  # Hands-on exercises
-                'Q4_3': 'Q4_3',  # Reading materials
-                'Q4_4': 'Q4_4',  # Assignments
-                'Q4_5': 'Q4_5',  # Discussions
-                'Q4_6': 'Q4_6',  # Overall components
-                'Q4_7': 'Q4_7',  # Additional components
-                'Q5': 'Q5',      # Course comments
-                'Q6_1': 'Q6',    # Hours per week
-                'Q6_2': 'Q7',    # Most helpful parts
-                'Q6_3': 'Q8',    # Less helpful parts
-                'Q6_4': 'Q9',    # How heard about course
-                'Q6_5': 'Q10',   # Contact for experience
-                'Q7_1': 'Q11',   # Course strengths
-                'Q8_1': 'Q12',   # Course improvements
-                'Q9': 'Q13',     # Instructor improvements
-                'Q10': 'Q14',    # Application of skills
-                'Q11': 'Q15',    # Employment status
-                'Q12': 'Q16',    # Job title/industry
-                'Q13': 'Q17',    # Years of experience
-                'Q14': 'Q18',    # Additional feedback
-                'Q15': 'Q19',    # Additional questions
-                'Q17': 'Q20',    # Additional questions
-                'Q18': 'Q21',    # Additional questions
-                'Q19': 'Q22',    # Additional questions
-                'Q20': 'Q23',    # Additional questions
-                'Q21': 'Q24',    # Additional questions
-                'Q22': 'Q25',    # Additional questions
-                'Q24': 'Q26'     # Additional questions
+                'Q1': 'Instructor',
+                'Q2_1': 'Q1_1', 'Q2_2': 'Q1_2', 'Q2_3': 'Q1_3',
+                'Q2_4': 'Q1_4', 'Q2_5': 'Q1_5', 'Q2_6': 'Q1_6', 'Q2_7': 'Q1_7',
+                'Q3': 'Q2',        # comments about the instructor
+                'Q4_1': 'Q3_1', 'Q4_2': 'Q3_2', 'Q4_3': 'Q3_3', 'Q4_4': 'Q3_4',
+                'Q4_5': 'Q3_5', 'Q4_6': 'Q3_6', 'Q4_7': 'Q3_7',   # course evaluation
+                'Q6_1': 'Q4_1', 'Q6_2': 'Q4_2', 'Q6_3': 'Q4_3',
+                'Q6_4': 'Q4_4', 'Q6_5': 'Q4_5',                     # component usefulness
+                'Q11': 'Q5',       # difficulty
+                'Q12': 'Q7',       # course strengths -> most helpful parts
+                'Q13': 'Q8',       # suggested improvements -> less helpful parts
+                'Q5': 'Q16',       # additional comments about the course
+                'Q17': 'Q12',      # employment status
+                'Q21': 'Q14',      # highest education
+                'Q22': 'Q15',      # previous UBC affiliation
+                'Q24': 'Q17',      # testimonial
             }
-            
-            for old_name, new_name in mapping.items():
-                if old_name in self.df.columns:
-                    # Check if target column already exists
-                    if new_name in self.df.columns:
-                        # Merge data from both columns
-                        _progress(f"🔄 Merging data from {old_name} into existing {new_name}")
-                        # Combine non-null values from both columns
-                        self.df[new_name] = self.df[new_name].fillna(self.df[old_name])
-                        # Drop the old column
-                        self.df = self.df.drop(columns=[old_name])
-                        _progress(f"✅ Merged '{old_name}' → '{new_name}'")
-                    else:
-                        self.df = self.df.rename(columns={old_name: new_name})
-                        _progress(f"✅ Mapped '{old_name}' → '{new_name}'")
-        
+            targets = set(mapping.values())
+            renames = {}
+            for col in self.df.columns:
+                if col in mapping:
+                    renames[col] = mapping[col]
+                elif col.startswith('Q') and col[1:2].isdigit():
+                    # CompSci questions with no equivalent are kept aside so they
+                    # cannot collide with or be misread as standard questions.
+                    renames[col] = f'CS_{col}'
+            if 'Instructor' in self.df.columns and 'Q1' in renames:
+                self.df = self.df.drop(columns=['Instructor'])
+            self.df = self.df.rename(columns=renames)
+            self.component_labels = {
+                'Q4_1': 'Lecture videos with slides',
+                'Q4_2': 'Self-paced slides with transcript',
+                'Q4_3': 'Lecture video transcripts',
+                'Q4_4': 'Interactive coding and multiple choice',
+                'Q4_5': 'Assignments',
+            }
+            _progress("✅ Mapped CompSci template columns")
+
         else:
             _progress("📋 Using standard Cyber Surveys format")
     
@@ -1030,10 +1027,10 @@ class ComprehensiveCourseSectionAnalysis:
         story.append(Paragraph(f"<b>Total Responses:</b> {analysis['total_responses']}", self.styles['BulletPoint']))
         
         if analysis.get('instructors'):
-            story.append(Paragraph(f"<b>Instructors:</b> {', '.join(analysis['instructors'])}", self.styles['BulletPoint']))
+            story.append(Paragraph(f"<b>Instructors:</b> {_join_labels(analysis['instructors'])}", self.styles['BulletPoint']))
         
         if analysis.get('start_dates'):
-            story.append(Paragraph(f"<b>Start Dates:</b> {', '.join(analysis['start_dates'])}", self.styles['BulletPoint']))
+            story.append(Paragraph(f"<b>Start Dates:</b> {_join_labels(analysis['start_dates'])}", self.styles['BulletPoint']))
         
         story.append(Spacer(1, 20))
         
@@ -1070,6 +1067,8 @@ class ComprehensiveCourseSectionAnalysis:
             if 'Q7' in analysis['responses']:
                 story.append(Paragraph("Q7. Which parts of the course were most helpful to you?", self.styles['CustomSubHeading']))
                 q7_data = analysis['responses']['Q7']
+                if q7_data.get('privacy_suppressed'):
+                    story.append(Paragraph(disclosure_suppression_notice(), self.styles['CustomBody']))
 
                 if q7_data['type'] == 'text' and 'responses' in q7_data:
                     comments = [c for c in q7_data['responses'] if c and str(c).strip() and not str(c).strip().isdigit()]
@@ -1086,6 +1085,8 @@ class ComprehensiveCourseSectionAnalysis:
             if 'Q8' in analysis['responses']:
                 story.append(Paragraph("Q8. Which parts of the course did you find less helpful / could be improved?", self.styles['CustomSubHeading']))
                 q8_data = analysis['responses']['Q8']
+                if q8_data.get('privacy_suppressed'):
+                    story.append(Paragraph(disclosure_suppression_notice(), self.styles['CustomBody']))
 
                 if q8_data['type'] == 'text' and 'responses' in q8_data:
                     comments = [c for c in q8_data['responses'] if c and str(c).strip() and not str(c).strip().isdigit()]
@@ -1106,6 +1107,8 @@ class ComprehensiveCourseSectionAnalysis:
         if not suppress_disaggregates and 'Q9' in analysis['responses']:
             story.append(Paragraph("Q9. How did you hear about this course? (Please check all that apply.)", self.styles['CustomSubHeading']))
             q9_data = analysis['responses']['Q9']
+            if q9_data.get('privacy_suppressed'):
+                story.append(Paragraph(disclosure_suppression_notice(), self.styles['CustomBody']))
             
             # List all possible options
             q9_options = [
@@ -1127,6 +1130,10 @@ class ComprehensiveCourseSectionAnalysis:
                     count = dist.get(option, 0)
                     if count > 0:
                         story.append(Paragraph(f"{option}: {count} response(s)", self.styles['BulletPoint']))
+                # Also list answers outside the expected option set (e.g. a Yes/No variant of the question).
+                for option, count in dist.items():
+                    if option not in q9_options and str(option).strip() and count > 0:
+                        story.append(Paragraph(f"{xml_escape(str(option))}: {count} response(s)", self.styles['BulletPoint']))
             
             # Check for Q9_20_TEXT (Other specify)
             if 'Q9_20_TEXT' in analysis.get('responses', {}):
@@ -1142,6 +1149,8 @@ class ComprehensiveCourseSectionAnalysis:
         if not suppress_disaggregates and 'Q10' in analysis['responses']:
             story.append(Paragraph("Q10. If you would like to be contacted by Extended Learning about your experience in this course, please leave your email here:", self.styles['CustomSubHeading']))
             q10_data = analysis['responses']['Q10']
+            if q10_data.get('privacy_suppressed'):
+                story.append(Paragraph(disclosure_suppression_notice(), self.styles['CustomBody']))
 
             if q10_data['type'] == 'text' and 'responses' in q10_data:
                 provided = 0
@@ -1165,6 +1174,8 @@ class ComprehensiveCourseSectionAnalysis:
         if not suppress_disaggregates and 'Q12' in analysis['responses']:
             story.append(Paragraph("Q12. What is your current employment status?", self.styles['CustomSubHeading']))
             q12_data = analysis['responses']['Q12']
+            if q12_data.get('privacy_suppressed'):
+                story.append(Paragraph(disclosure_suppression_notice(), self.styles['CustomBody']))
             
             q12_options = [
                 'Working full-time',
@@ -1180,6 +1191,10 @@ class ComprehensiveCourseSectionAnalysis:
                     count = dist.get(option, 0)
                     if count > 0:
                         story.append(Paragraph(f"{option}: {count} response(s)", self.styles['BulletPoint']))
+                # Also list answers outside the expected option set (e.g. a Yes/No variant of the question).
+                for option, count in dist.items():
+                    if option not in q12_options and str(option).strip() and count > 0:
+                        story.append(Paragraph(f"{xml_escape(str(option))}: {count} response(s)", self.styles['BulletPoint']))
             
             # Check for Q12_5_TEXT (Other specify)
             if 'Q12_5_TEXT' in analysis.get('responses', {}):
@@ -1194,6 +1209,8 @@ class ComprehensiveCourseSectionAnalysis:
         if not suppress_disaggregates and 'Q13' in analysis['responses']:
             story.append(Paragraph("Q13. How did you fund your tuition?", self.styles['CustomSubHeading']))
             q13_data = analysis['responses']['Q13']
+            if q13_data.get('privacy_suppressed'):
+                story.append(Paragraph(disclosure_suppression_notice(), self.styles['CustomBody']))
             
             q13_options = [
                 'Employer-funded',
@@ -1208,6 +1225,10 @@ class ComprehensiveCourseSectionAnalysis:
                     count = dist.get(option, 0)
                     if count > 0:
                         story.append(Paragraph(f"{option}: {count} response(s)", self.styles['BulletPoint']))
+                # Also list answers outside the expected option set (e.g. a Yes/No variant of the question).
+                for option, count in dist.items():
+                    if option not in q13_options and str(option).strip() and count > 0:
+                        story.append(Paragraph(f"{xml_escape(str(option))}: {count} response(s)", self.styles['BulletPoint']))
             
             # Check for Q13_4_TEXT (Other specify)
             if 'Q13_4_TEXT' in analysis.get('responses', {}):
@@ -1222,6 +1243,8 @@ class ComprehensiveCourseSectionAnalysis:
         if not suppress_disaggregates and 'Q14' in analysis['responses']:
             story.append(Paragraph("Q14. What is your highest level of education?", self.styles['CustomSubHeading']))
             q14_data = analysis['responses']['Q14']
+            if q14_data.get('privacy_suppressed'):
+                story.append(Paragraph(disclosure_suppression_notice(), self.styles['CustomBody']))
             
             q14_options = [
                 'High School Graduate',
@@ -1241,6 +1264,10 @@ class ComprehensiveCourseSectionAnalysis:
                     count = dist.get(option, 0)
                     if count > 0:
                         story.append(Paragraph(f"{option}: {count} response(s)", self.styles['BulletPoint']))
+                # Also list answers outside the expected option set (e.g. a Yes/No variant of the question).
+                for option, count in dist.items():
+                    if option not in q14_options and str(option).strip() and count > 0:
+                        story.append(Paragraph(f"{xml_escape(str(option))}: {count} response(s)", self.styles['BulletPoint']))
             
             # Check for Q14_9_TEXT (Other specify)
             if 'Q14_9_TEXT' in analysis.get('responses', {}):
@@ -1255,6 +1282,8 @@ class ComprehensiveCourseSectionAnalysis:
         if not suppress_disaggregates and 'Q15' in analysis['responses']:
             story.append(Paragraph("Q15. Do you have a previous affiliation with UBC, if so, which of the following groups are you a part of (select all that apply)?", self.styles['CustomSubHeading']))
             q15_data = analysis['responses']['Q15']
+            if q15_data.get('privacy_suppressed'):
+                story.append(Paragraph(disclosure_suppression_notice(), self.styles['CustomBody']))
             
             q15_options = [
                 'Current UBC degree student',
@@ -1271,6 +1300,10 @@ class ComprehensiveCourseSectionAnalysis:
                     count = dist.get(option, 0)
                     if count > 0:
                         story.append(Paragraph(f"{option}: {count} response(s)", self.styles['BulletPoint']))
+                # Also list answers outside the expected option set (e.g. a Yes/No variant of the question).
+                for option, count in dist.items():
+                    if option not in q15_options and str(option).strip() and count > 0:
+                        story.append(Paragraph(f"{xml_escape(str(option))}: {count} response(s)", self.styles['BulletPoint']))
             
             # Check for Q15_6_TEXT (Other specify)
             if 'Q15_6_TEXT' in analysis.get('responses', {}):
@@ -1285,6 +1318,8 @@ class ComprehensiveCourseSectionAnalysis:
         if not suppress_disaggregates and 'Q16' in analysis['responses']:
             story.append(Paragraph("Q16. Additional feedback/comments (for example, what would you tell a friend or colleague about this course).", self.styles['CustomSubHeading']))
             q16_data = analysis['responses']['Q16']
+            if q16_data.get('privacy_suppressed'):
+                story.append(Paragraph(disclosure_suppression_notice(), self.styles['CustomBody']))
             
             # Employment status keywords to filter out
             employment_keywords = [
@@ -1321,6 +1356,8 @@ class ComprehensiveCourseSectionAnalysis:
             story.append(Paragraph("If yes, you will be directed to another survey where you can share your experience and comments. The survey you have just completed is separate and will remain anonymous.", self.styles['SmallText']))
             
             q17_data = analysis['responses']['Q17']
+            if q17_data.get('privacy_suppressed'):
+                story.append(Paragraph(disclosure_suppression_notice(), self.styles['CustomBody']))
             
             if q17_data['type'] == 'categorical' and 'distribution' in q17_data:
                 dist = q17_data['distribution']
@@ -1340,8 +1377,7 @@ class ComprehensiveCourseSectionAnalysis:
         story.append(Paragraph("Please rate the usefulness of each of the following course components:", self.styles['CustomSubHeading']))
         
         # Create a table for course components
-        component_questions = ['Q4_1', 'Q4_2', 'Q4_3', 'Q4_4', 'Q4_5', 'Q4_6']
-        component_labels = {
+        component_labels = getattr(self, 'component_labels', None) or {
             'Q4_1': 'Interactive live sessions',
             'Q4_2': 'Podcast recordings',
             'Q4_3': 'Videos',
@@ -1349,6 +1385,7 @@ class ComprehensiveCourseSectionAnalysis:
             'Q4_5': 'Discussion posts',
             'Q4_6': 'Other, please specify'
         }
+        component_questions = list(component_labels)
         
         # Define rating options in order from most to least useful
         # Map normalized keys to display values
@@ -1358,6 +1395,7 @@ class ComprehensiveCourseSectionAnalysis:
             'neutral': 'Neutral',
             'not very useful': 'Not very useful',
             'not at all useful': 'Not at all useful',
+            'not useful at all': 'Not at all useful',
             'not applicable': 'Not applicable'
         }
         rating_options = ['Very useful', 'Somewhat useful', 'Neutral', 'Not very useful', 'Not at all useful']
@@ -1366,7 +1404,7 @@ class ComprehensiveCourseSectionAnalysis:
         table_data = []
         # Header row
         header = ['Component'] + rating_options + ['Total']
-        table_data.append(header)
+        table_data.append(self._header_cells(header))
         
         # Data rows
         for q_code in component_questions:
@@ -1413,7 +1451,7 @@ class ComprehensiveCourseSectionAnalysis:
         # Create and style the table
         if len(table_data) > 1:
             # Calculate column widths
-            col_widths = [2.2*inch] + [0.9*inch] * len(rating_options) + [0.6*inch]
+            col_widths = [2.05*inch] + [0.72*inch] * len(rating_options) + [0.55*inch]
             table = Table(table_data, colWidths=col_widths)
             table.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), colors.lightgrey),
@@ -1452,6 +1490,8 @@ class ComprehensiveCourseSectionAnalysis:
         if 'Q5' in analysis['responses']:
             story.append(Paragraph("Q5. How would you rate the course in terms of level of difficulty?", self.styles['CustomSubHeading']))
             q5_data = analysis['responses']['Q5']
+            if q5_data.get('privacy_suppressed'):
+                story.append(Paragraph(disclosure_suppression_notice(), self.styles['CustomBody']))
             
             if q5_data['type'] == 'categorical' and 'distribution' in q5_data:
                 dist = q5_data['distribution']
@@ -1473,6 +1513,8 @@ class ComprehensiveCourseSectionAnalysis:
         if 'Q6' in analysis['responses']:
             story.append(Paragraph("Q6. Please rate the course in terms of weekly workload:", self.styles['CustomSubHeading']))
             q6_data = analysis['responses']['Q6']
+            if q6_data.get('privacy_suppressed'):
+                story.append(Paragraph(disclosure_suppression_notice(), self.styles['CustomBody']))
             
             if q6_data['type'] == 'categorical' and 'distribution' in q6_data:
                 dist = q6_data['distribution']
@@ -1527,6 +1569,14 @@ class ComprehensiveCourseSectionAnalysis:
         ]))
         return table
 
+    def _header_cells(self, labels):
+        """Bold, centered, wrapping header cells so long scale labels stay inside their column."""
+        style = ParagraphStyle('TableHeadWrap', parent=self.styles['Normal'], fontName='Helvetica-Bold',
+                               fontSize=7.5, leading=9, alignment=1)
+        first = ParagraphStyle('TableHeadWrapLeft', parent=style, alignment=0)
+        return [Paragraph(xml_escape(str(label)), first if i == 0 else style)
+                for i, label in enumerate(labels)]
+
     def create_likert_horizontal_table(self, analysis, category, title):
         """Create a horizontal Likert scale table"""
         if category == 'instructor':
@@ -1547,7 +1597,7 @@ class ComprehensiveCourseSectionAnalysis:
         if scale_type == 'likert':
             # Header row for Likert scale
             header = ['Question', 'Strongly Disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly Agree', 'Mean']
-            table_data.append(header)
+            table_data.append(self._header_cells(header))
             
             # Data rows for Likert scale
             for q_code in questions:
@@ -1557,7 +1607,7 @@ class ComprehensiveCourseSectionAnalysis:
                         # Get the full question text (no truncation)
                         question_text = data['question']
                         # Use Paragraph to allow text wrapping (8pt font for table)
-                        question_para = Paragraph(question_text, self.styles['TableQuestion'])
+                        question_para = Paragraph(xml_escape(str(question_text)), self.styles['TableQuestion'])
                         
                         row = [question_para]
                         
@@ -1583,7 +1633,7 @@ class ComprehensiveCourseSectionAnalysis:
         elif scale_type == 'usefulness':
             # Header row for usefulness scale
             header = ['Question', 'Not Useful', 'Somewhat Useful', 'Neutral', 'Very Useful', 'Extremely Useful', 'Mean']
-            table_data.append(header)
+            table_data.append(self._header_cells(header))
             
             # Data rows for usefulness scale
             for q_code in questions:
@@ -1593,7 +1643,7 @@ class ComprehensiveCourseSectionAnalysis:
                         # Get the full question text (no truncation)
                         question_text = data['question']
                         # Use Paragraph to allow text wrapping (8pt font for table)
-                        question_para = Paragraph(question_text, self.styles['TableQuestion'])
+                        question_para = Paragraph(xml_escape(str(question_text)), self.styles['TableQuestion'])
                         
                         row = [question_para]
                         
@@ -1619,7 +1669,8 @@ class ComprehensiveCourseSectionAnalysis:
         # Create table
         if len(table_data) > 1:  # More than just header
             # Increase width for question column to allow full text display
-            table = Table(table_data, colWidths=[3.5*inch, 0.7*inch, 0.7*inch, 0.7*inch, 0.7*inch, 0.7*inch, 0.6*inch])
+            # A4 with 1-inch margins leaves ~6.27in; keep the table inside it.
+            table = Table(table_data, colWidths=[2.35*inch] + [0.66*inch] * 5 + [0.55*inch])
             table.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), colors.lightgrey),
                 ('TEXTCOLOR', (0, 0), (-1, 0), colors.black),
