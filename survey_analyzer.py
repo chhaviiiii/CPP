@@ -25,6 +25,12 @@ from privacy_controls import (
     scrub_direct_identifiers,
 )
 
+def _progress(*args, **kwargs):
+    """Intentionally a no-op: report content (e.g. instructor names, file
+    names) must never be written to stdout or application logs."""
+    return None
+
+
 class SurveyAnalysisPDFSystem:
     def __init__(self, csv_file_path, separation_method='facilitator'):
         """Initialize the system with CSV file path and separation method"""
@@ -149,7 +155,7 @@ class SurveyAnalysisPDFSystem:
     
     def load_and_clean_data(self):
         """Load the CSV file and clean the data"""
-        print("🔄 Loading and cleaning data...")
+        _progress("🔄 Loading and cleaning data...")
         
         # Read the CSV file
         self.df = pd.read_csv(self.csv_file_path)
@@ -165,12 +171,12 @@ class SurveyAnalysisPDFSystem:
             self.df = self.df[keep].reset_index(drop=True)
         self.df = scrub_direct_identifiers(self.df)
 
-        print(f"✅ Loaded {len(self.df)} survey responses")
+        _progress(f"✅ Loaded {len(self.df)} survey responses")
         return self.df
     
     def detect_and_clean_csv_format(self):
         """Auto-detect CSV format and clean metadata rows"""
-        print("🔍 Auto-detecting CSV format...")
+        _progress("🔍 Auto-detecting CSV format...")
         
         # Clean column names first
         self.df.columns = [col.split('"')[0] if '"' in col else col for col in self.df.columns]
@@ -179,10 +185,10 @@ class SurveyAnalysisPDFSystem:
         data_start_row = self.find_data_start_row()
         
         if data_start_row > 0:
-            print(f"📋 Detected metadata rows: {data_start_row}, removing...")
+            _progress(f"📋 Detected metadata rows: {data_start_row}, removing...")
             self.df = self.df.iloc[data_start_row:].reset_index(drop=True)
         else:
-            print("📋 No metadata rows detected, using all data")
+            _progress("📋 No metadata rows detected, using all data")
         
         # Clean column names again after row removal
         self.df.columns = [col.split('"')[0] if '"' in col else col for col in self.df.columns]
@@ -219,7 +225,7 @@ class SurveyAnalysisPDFSystem:
     
     def standardize_columns(self):
         """Standardize column names for different CSV formats"""
-        print("🔧 Standardizing column names...")
+        _progress("🔧 Standardizing column names...")
         
         # Find and map essential columns
         self.map_essential_columns()
@@ -274,7 +280,7 @@ class SurveyAnalysisPDFSystem:
                 for possible_name in possible_names:
                     if possible_name in self.df.columns:
                         self.df[standard_name] = self.df[possible_name]
-                        print(f"✅ Mapped '{possible_name}' → '{standard_name}'")
+                        _progress(f"✅ Mapped '{possible_name}' → '{standard_name}'")
                         break
         
         # Special handling for Q1 as instructor when Instructor column is empty or doesn't exist
@@ -289,29 +295,29 @@ class SurveyAnalysisPDFSystem:
                     instructor_data = self.df['Instructor'].dropna() if 'Instructor' in self.df.columns else []
                     if len(instructor_data) == 0:
                         self.df['Instructor'] = self.df['Q1']
-                        print(f"✅ Mapped 'Q1' → 'Instructor' (contains instructor names)")
+                        _progress(f"✅ Mapped 'Q1' → 'Instructor' (contains instructor names)")
 
         # Special handling for schedule exports (non-survey schema).
         # This allows schedule sheets to run through Instructor Section Reports.
         schedule_markers = {'Course Number & Section', 'Course Name', 'D1 Term Code'}
         if schedule_markers.issubset(set(self.df.columns)):
-            print("📋 Detected schedule-style CSV; applying schedule column mapping...")
+            _progress("📋 Detected schedule-style CSV; applying schedule column mapping...")
 
             if 'CourseTitle' not in self.df.columns and 'Course Name' in self.df.columns:
                 self.df['CourseTitle'] = self.df['Course Name']
-                print("✅ Mapped 'Course Name' → 'CourseTitle'")
+                _progress("✅ Mapped 'Course Name' → 'CourseTitle'")
 
             if 'CourseCode' not in self.df.columns and 'D1 Term Code' in self.df.columns:
                 self.df['CourseCode'] = self.df['D1 Term Code']
-                print("✅ Mapped 'D1 Term Code' → 'CourseCode'")
+                _progress("✅ Mapped 'D1 Term Code' → 'CourseCode'")
 
             if 'StartDate' not in self.df.columns and 'Start Date' in self.df.columns:
                 self.df['StartDate'] = self.df['Start Date']
-                print("✅ Mapped 'Start Date' → 'StartDate'")
+                _progress("✅ Mapped 'Start Date' → 'StartDate'")
 
             if 'EndDate' not in self.df.columns and 'End Date' in self.df.columns:
                 self.df['EndDate'] = self.df['End Date']
-                print("✅ Mapped 'End Date' → 'EndDate'")
+                _progress("✅ Mapped 'End Date' → 'EndDate'")
 
             # Parse "0100-011" into course and section fields expected by reporting.
             if 'Course Number & Section' in self.df.columns:
@@ -320,19 +326,19 @@ class SurveyAnalysisPDFSystem:
                 )
                 if 'CourseNumber' not in self.df.columns:
                     self.df['CourseNumber'] = split_vals[0].fillna(self.df['Course Number & Section'])
-                    print("✅ Parsed 'Course Number & Section' → 'CourseNumber'")
+                    _progress("✅ Parsed 'Course Number & Section' → 'CourseNumber'")
                 if 'SectionNumber' not in self.df.columns:
                     self.df['SectionNumber'] = split_vals[1].fillna('')
-                    print("✅ Parsed 'Course Number & Section' → 'SectionNumber'")
+                    _progress("✅ Parsed 'Course Number & Section' → 'SectionNumber'")
 
             # No instructor exists in schedule files; use course title as grouping surrogate.
             if 'Instructor' not in self.df.columns or self.df['Instructor'].dropna().empty:
                 self.df['Instructor'] = self.df.get('CourseTitle', self.df.get('Course Name', '')).astype(str)
-                print("✅ Created 'Instructor' from course title for schedule-based instructor reports")
+                _progress("✅ Created 'Instructor' from course title for schedule-based instructor reports")
     
     def map_survey_questions(self):
         """Map survey question columns to standard format"""
-        print("📝 Mapping survey questions...")
+        _progress("📝 Mapping survey questions...")
         
         # Get all columns that look like questions
         question_columns = [col for col in self.df.columns if self.is_question_column(col)]
@@ -342,7 +348,7 @@ class SurveyAnalysisPDFSystem:
             mapped_name = self.analyze_and_map_question(col)
             if mapped_name and mapped_name not in self.df.columns:
                 self.df[mapped_name] = self.df[col]
-                print(f"✅ Mapped question '{col}' → '{mapped_name}'")
+                _progress(f"✅ Mapped question '{col}' → '{mapped_name}'")
     
     def is_question_column(self, col_name):
         """Check if a column looks like a survey question"""
@@ -481,7 +487,7 @@ class SurveyAnalysisPDFSystem:
         
         self.groups = groups
         
-        print(f"\n📋 Found {len(groups)} unique {group_name}:")
+        _progress(f"\n📋 Found {len(groups)} unique {group_name}:")
         for i, group in enumerate(groups, 1):
             if self.separation_method == 'facilitator':
                 count = len(self.df[self.df['Facilitator'] == group])
@@ -489,7 +495,7 @@ class SurveyAnalysisPDFSystem:
                 count = len(self.df[self.df['CourseTitle'] == group])
             elif self.separation_method == 'course_code':
                 count = len(self.df[self.df['CourseCode'] == group])
-            print(f"   {i}. {group} ({count} responses)")
+            _progress(f"   {i}. {group} ({count} responses)")
         
         return groups
     
@@ -497,7 +503,7 @@ class SurveyAnalysisPDFSystem:
         """Create output directory for reports"""
         if not os.path.exists(self.output_dir):
             os.makedirs(self.output_dir)
-            print(f"📁 Created output directory: {self.output_dir}")
+            _progress(f"📁 Created output directory: {self.output_dir}")
     
     def analyze_group_data(self, group):
         """Analyze data for a specific group (facilitator, course title, or course code)"""
@@ -1519,7 +1525,7 @@ class SurveyAnalysisPDFSystem:
         
         # Build PDF
         doc.build(story)
-        print(f"📄 Generated PDF report: {filename}")
+        _progress(f"📄 Generated PDF report: {filename}")
         return filepath
     
     def generate_recommendations(self, analysis):
@@ -1731,7 +1737,7 @@ class SurveyAnalysisPDFSystem:
     
     def generate_all_pdf_reports(self):
         """Generate PDF reports for all groups"""
-        print("🚀 Starting automated PDF report generation...")
+        _progress("🚀 Starting automated PDF report generation...")
         
         # Load and clean data
         self.load_and_clean_data()
@@ -1745,7 +1751,7 @@ class SurveyAnalysisPDFSystem:
         # Generate PDF reports for each group
         generated_files = []
         for group in self.groups:
-            print(f"\n📊 Analyzing {group}...")
+            _progress(f"\n📊 Analyzing {group}...")
             analysis = self.analyze_group_data(group)
             if analysis:
                 # Check if facilitator teaches multiple courses
@@ -1761,8 +1767,8 @@ class SurveyAnalysisPDFSystem:
                     filepath = self.generate_group_pdf(analysis)
                     generated_files.append(filepath)
         
-        print(f"\n✅ Successfully generated {len(generated_files)} PDF reports!")
-        print(f"📁 Reports saved in: {self.output_dir}/")
+        _progress(f"\n✅ Successfully generated {len(generated_files)} PDF reports!")
+        _progress(f"📁 Reports saved in: {self.output_dir}/")
         
         return generated_files
     
@@ -1861,28 +1867,5 @@ class SurveyAnalysisPDFSystem:
         
         # Build PDF
         doc.build(story)
-        print(f"📄 Generated summary PDF: {summary_file}")
+        _progress(f"📄 Generated summary PDF: {summary_file}")
         return summary_file
-
-def main():
-    """Main function to run the PDF system"""
-    print("🎯 Automated Survey Analysis System - PDF Version")
-    print("=" * 60)
-    
-    # Initialize system
-    csv_file = "/Users/chhavinayyar/CPP/data/CompSci Template Feb 21 2025_September 11, 2025_17.09.csv"
-    system = SurveyAnalysisPDFSystem(csv_file)
-    
-    # Generate all PDF reports
-    generated_files = system.generate_all_pdf_reports()
-    
-    # Generate summary PDF
-    summary_file = system.generate_summary_pdf()
-    
-    print(f"\n🎉 PDF Analysis Complete!")
-    print(f"📊 Generated {len(generated_files)} individual facilitator PDF reports")
-    print(f"📋 Generated 1 overall summary PDF report")
-    print(f"📁 All PDF files saved in: {system.output_dir}/")
-
-if __name__ == "__main__":
-    main()

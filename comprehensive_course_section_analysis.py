@@ -27,6 +27,12 @@ from privacy_controls import (
     scrub_direct_identifiers,
 )
 
+def _progress(*args, **kwargs):
+    """Intentionally a no-op: report content (e.g. instructor names, file
+    names) must never be written to stdout or application logs."""
+    return None
+
+
 class ComprehensiveCourseSectionAnalysis:
     def __init__(self, csv_files, filter_sections=None):
         """Initialize the system with CSV file paths
@@ -171,12 +177,12 @@ class ComprehensiveCourseSectionAnalysis:
     
     def load_and_clean_data(self):
         """Load and clean data from CSV files"""
-        print("🔄 Loading and cleaning data...")
+        _progress("🔄 Loading and cleaning data...")
         
         all_dataframes = []
         
         for csv_file in self.csv_files:
-            print(f"📂 Loading {csv_file}...")
+            _progress(f"📂 Loading {csv_file}...")
             df = pd.read_csv(csv_file)
             all_dataframes.append(df)
         
@@ -188,10 +194,10 @@ class ComprehensiveCourseSectionAnalysis:
         self.df = self.df.drop_duplicates(subset=['ResponseId'], keep='first')
         removed_count = initial_count - len(self.df)
         if removed_count > 0:
-            print(f"✅ Removed {removed_count} duplicate responses")
+            _progress(f"✅ Removed {removed_count} duplicate responses")
         
         # Auto-detect and remove metadata rows
-        print("🔍 Auto-detecting CSV format...")
+        _progress("🔍 Auto-detecting CSV format...")
         metadata_rows = 0
         for idx, row in self.df.iterrows():
             if pd.isna(row.get('ResponseId')) or str(row.get('ResponseId')).startswith('Response ID'):
@@ -200,7 +206,7 @@ class ComprehensiveCourseSectionAnalysis:
                 break
         
         if metadata_rows > 0:
-            print(f"📋 Detected metadata rows: {metadata_rows}, removing...")
+            _progress(f"📋 Detected metadata rows: {metadata_rows}, removing...")
             self.df = self.df.iloc[metadata_rows:].reset_index(drop=True)
 
         # Remove Qualtrics import/metadata rows that can still appear after header cleanup.
@@ -213,10 +219,10 @@ class ComprehensiveCourseSectionAnalysis:
             removed_metadata = int((~valid_mask).sum())
             if removed_metadata > 0:
                 self.df = self.df[valid_mask].reset_index(drop=True)
-                print(f"🧹 Removed {removed_metadata} non-response metadata rows")
+                _progress(f"🧹 Removed {removed_metadata} non-response metadata rows")
         
         # Standardize column names
-        print("🔧 Standardizing column names...")
+        _progress("🔧 Standardizing column names...")
         column_mapping = {
             'Full Course Code': 'CourseCode',
             'Q1': 'Instructor'  # This contains instructor names
@@ -227,11 +233,11 @@ class ComprehensiveCourseSectionAnalysis:
         self.map_survey_questions()
         self.df = scrub_direct_identifiers(self.df)
 
-        print(f"✅ Loaded {len(self.df)} total survey responses from {len(self.csv_files)} files")
+        _progress(f"✅ Loaded {len(self.df)} total survey responses from {len(self.csv_files)} files")
     
     def map_survey_questions(self):
         """Map survey questions to standard codes"""
-        print("📝 Mapping survey questions...")
+        _progress("📝 Mapping survey questions...")
         
         # First, handle the different question formats
         self.handle_different_question_formats()
@@ -244,27 +250,27 @@ class ComprehensiveCourseSectionAnalysis:
                 mapped_name = self.analyze_and_map_question(col)
                 if mapped_name and mapped_name != col:
                     self.df = self.df.rename(columns={col: mapped_name})
-                    print(f"✅ Mapped question '{col}' → '{mapped_name}'")
+                    _progress(f"✅ Mapped question '{col}' → '{mapped_name}'")
     
     def handle_different_question_formats(self):
         """Handle different question formats between CSV files"""
-        print("🔧 Handling different question formats...")
+        _progress("🔧 Handling different question formats...")
         
         # Check if we have the CompSci format (Q1, Q2_1, Q2_2, etc.)
         compsci_format = 'Q1' in self.df.columns and 'Q2_1' in self.df.columns
         
-        print(f"🔍 CompSci format detected: {compsci_format}")
-        print(f"🔍 Q1 in columns: {'Q1' in self.df.columns}")
-        print(f"🔍 Q2_1 in columns: {'Q2_1' in self.df.columns}")
-        print(f"🔍 All Q columns: {[col for col in self.df.columns if col.startswith('Q')][:10]}")
+        _progress(f"🔍 CompSci format detected: {compsci_format}")
+        _progress(f"🔍 Q1 in columns: {'Q1' in self.df.columns}")
+        _progress(f"🔍 Q2_1 in columns: {'Q2_1' in self.df.columns}")
+        _progress(f"🔍 All Q columns: {[col for col in self.df.columns if col.startswith('Q')][:10]}")
         
         # Also check for CompSci format by looking for Q2_1 pattern
         if not compsci_format and 'Q2_1' in self.df.columns:
-            print("🔍 Detected CompSci format by Q2_1 pattern")
+            _progress("🔍 Detected CompSci format by Q2_1 pattern")
             compsci_format = True
         
         if compsci_format:
-            print("📋 Detected CompSci Template format - mapping questions...")
+            _progress("📋 Detected CompSci Template format - mapping questions...")
             
             # Map CompSci format to standard format
             mapping = {
@@ -313,18 +319,18 @@ class ComprehensiveCourseSectionAnalysis:
                     # Check if target column already exists
                     if new_name in self.df.columns:
                         # Merge data from both columns
-                        print(f"🔄 Merging data from {old_name} into existing {new_name}")
+                        _progress(f"🔄 Merging data from {old_name} into existing {new_name}")
                         # Combine non-null values from both columns
                         self.df[new_name] = self.df[new_name].fillna(self.df[old_name])
                         # Drop the old column
                         self.df = self.df.drop(columns=[old_name])
-                        print(f"✅ Merged '{old_name}' → '{new_name}'")
+                        _progress(f"✅ Merged '{old_name}' → '{new_name}'")
                     else:
                         self.df = self.df.rename(columns={old_name: new_name})
-                        print(f"✅ Mapped '{old_name}' → '{new_name}'")
+                        _progress(f"✅ Mapped '{old_name}' → '{new_name}'")
         
         else:
-            print("📋 Using standard Cyber Surveys format")
+            _progress("📋 Using standard Cyber Surveys format")
     
     def is_question_column(self, col_name):
         """Check if a column looks like a survey question"""
@@ -455,10 +461,10 @@ class ComprehensiveCourseSectionAnalysis:
     
     def identify_course_sections(self):
         """Identify all unique course sections across all courses"""
-        print("🔍 Identifying all course sections...")
+        _progress("🔍 Identifying all course sections...")
         
         if self.filter_sections:
-            print(f"🔍 Filtering for specific sections: {', '.join(self.filter_sections)}")
+            _progress(f"🔍 Filtering for specific sections: {', '.join(self.filter_sections)}")
         
         # Get all unique course-section combinations using normalized keys so numeric/string
         # variations (e.g., 476 vs "0476") still map to the same section.
@@ -546,12 +552,12 @@ class ComprehensiveCourseSectionAnalysis:
         total_courses = len(self.course_sections)
         total_sections = sum(len(course['sections']) for course in self.course_sections.values())
         
-        print(f"📋 Found {total_courses} unique courses with {total_sections} total sections:")
+        _progress(f"📋 Found {total_courses} unique courses with {total_sections} total sections:")
         
         for course_key, course_info in self.course_sections.items():
-            print(f"\n📚 {course_info['course_number']} - {course_info['course_title']}")
+            _progress(f"\n📚 {course_info['course_number']} - {course_info['course_title']}")
             for section_num, section_info in course_info['sections'].items():
-                print(f"   Section {section_num}: {section_info['response_count']} responses")
+                _progress(f"   Section {section_num}: {section_info['response_count']} responses")
     
     def analyze_section_data(self, course_number, course_title, section_number, course_key=None, section_key=None):
         """Analyze data for a specific course section"""
@@ -568,8 +574,8 @@ class ComprehensiveCourseSectionAnalysis:
         
         # Debug: Check what questions are available
         available_questions = [col for col in section_data.columns if col.startswith('Q')]
-        print(f"   🔍 Available questions for {course_number} section {section_number}: {len(available_questions)}")
-        print(f"   📝 Sample questions: {available_questions[:5]}")
+        _progress(f"   🔍 Available questions for {course_number} section {section_number}: {len(available_questions)}")
+        _progress(f"   📝 Sample questions: {available_questions[:5]}")
         
         # Check if we have any survey responses
         has_responses = False
@@ -578,11 +584,11 @@ class ComprehensiveCourseSectionAnalysis:
                 responses = section_data[col].dropna()
                 if len(responses) > 0:
                     has_responses = True
-                    print(f"   ✅ Found {len(responses)} responses in {col}")
+                    _progress(f"   ✅ Found {len(responses)} responses in {col}")
                     break
         
         if not has_responses:
-            print(f"   ❌ No survey responses found for {course_number} section {section_number}")
+            _progress(f"   ❌ No survey responses found for {course_number} section {section_number}")
             return None
         
         # Handle instructors safely
@@ -693,7 +699,7 @@ class ComprehensiveCourseSectionAnalysis:
         # Create base directory
         if not os.path.exists(self.base_output_dir):
             os.makedirs(self.base_output_dir)
-            print(f"📁 Created base output directory: {self.base_output_dir}")
+            _progress(f"📁 Created base output directory: {self.base_output_dir}")
         
         # Create category folders
         ai_dir = os.path.join(self.base_output_dir, "AI_Courses")
@@ -720,7 +726,7 @@ class ComprehensiveCourseSectionAnalysis:
             course_dir = os.path.join(category_dir, f"{course_number}_{course_title}")
             if not os.path.exists(course_dir):
                 os.makedirs(course_dir)
-                print(f"📁 Created course directory: {course_dir}")
+                _progress(f"📁 Created course directory: {course_dir}")
     
     def sanitize_filename(self, filename):
         """Return a bounded filename component with no path semantics."""
@@ -1480,7 +1486,7 @@ class ComprehensiveCourseSectionAnalysis:
         
         # Build PDF
         doc.build(story)
-        print(f"📄 Generated PDF report: {filename}")
+        _progress(f"📄 Generated PDF report: {filename}")
         return filepath
     
     def create_vertical_table_from_data(self, data, question_type):
@@ -1639,7 +1645,7 @@ class ComprehensiveCourseSectionAnalysis:
     
     def generate_all_section_reports(self):
         """Generate PDF reports for all course sections"""
-        print("🚀 Starting comprehensive course section analysis...")
+        _progress("🚀 Starting comprehensive course section analysis...")
         
         # Load and clean data
         self.load_and_clean_data()
@@ -1648,7 +1654,7 @@ class ComprehensiveCourseSectionAnalysis:
         self.identify_course_sections()
         
         if not self.course_sections:
-            print("❌ No course sections found!")
+            _progress("❌ No course sections found!")
             return []
         
         # Create organized directory structure
@@ -1660,11 +1666,11 @@ class ComprehensiveCourseSectionAnalysis:
         current_section = 0
         
         for course_key, course_info in self.course_sections.items():
-            print(f"\n📚 Processing Course: {course_info['course_number']} - {course_info['course_title']}")
+            _progress(f"\n📚 Processing Course: {course_info['course_number']} - {course_info['course_title']}")
             
             for section_num, section_info in course_info['sections'].items():
                 current_section += 1
-                print(f"\n📊 Analyzing Section {section_num} ({current_section}/{total_sections})...")
+                _progress(f"\n📊 Analyzing Section {section_num} ({current_section}/{total_sections})...")
                 
                 analysis = self.analyze_section_data(
                     course_info['course_number'], 
@@ -1678,10 +1684,10 @@ class ComprehensiveCourseSectionAnalysis:
                     filepath = self.generate_section_pdf(analysis)
                     generated_files.append(filepath)
                 else:
-                    print(f"⚠️ No data found for Section {section_num}")
+                    _progress(f"⚠️ No data found for Section {section_num}")
         
-        print(f"\n✅ Successfully generated {len(generated_files)} section PDF reports!")
-        print(f"📁 Reports organized in: {self.base_output_dir}/")
+        _progress(f"\n✅ Successfully generated {len(generated_files)} section PDF reports!")
+        _progress(f"📁 Reports organized in: {self.base_output_dir}/")
         
         # Print directory structure
         self.print_directory_structure()
@@ -1690,44 +1696,13 @@ class ComprehensiveCourseSectionAnalysis:
     
     def print_directory_structure(self):
         """Print the organized directory structure"""
-        print(f"\n📁 Generated Directory Structure:")
-        print(f"{self.base_output_dir}/")
+        _progress(f"\n📁 Generated Directory Structure:")
+        _progress(f"{self.base_output_dir}/")
         
         for course_key, course_info in self.course_sections.items():
             course_dir = f"{course_info['course_number']}_{self.sanitize_filename(course_info['course_title'])}"
-            print(f"├── {course_dir}/")
+            _progress(f"├── {course_dir}/")
             
             for section_num in course_info['sections'].keys():
-                print(f"│   ├── Section {section_num} report")
-            print(f"│   └── ({len(course_info['sections'])} sections)")
-
-def main():
-    """Main function to run the comprehensive course section analysis"""
-    print("🎯 Comprehensive Course Section Analysis System")
-    print("=" * 60)
-    
-    # Process only the specific CSV file
-    csv_file = "data/Cyber Surveys 2025 - D1 test_January 8, 2026_11.18.csv"
-    
-    if not os.path.exists(csv_file):
-        print(f"❌ CSV file not found: {csv_file}")
-        return
-    
-    print(f"📄 Processing CSV file: {csv_file}")
-    
-    # No filter - process all sections
-    filter_sections = None
-    
-    # Initialize and run analysis
-    analyzer = ComprehensiveCourseSectionAnalysis(csv_file, filter_sections=filter_sections)
-    generated_files = analyzer.generate_all_section_reports()
-    
-    if generated_files:
-        print(f"\n🎉 Comprehensive Course Section Analysis Complete!")
-        print(f"📊 Generated {len(generated_files)} individual section PDF reports")
-        print(f"📁 All PDF files organized in: {analyzer.base_output_dir}/")
-    else:
-        print("\n❌ No reports were generated. Please check your data.")
-
-if __name__ == "__main__":
-    main()
+                _progress(f"│   ├── Section {section_num} report")
+            _progress(f"│   └── ({len(course_info['sections'])} sections)")

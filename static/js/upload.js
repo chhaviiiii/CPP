@@ -45,7 +45,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function showFileSelected(file) {
         const sizeMB = (file.size / 1024 / 1024).toFixed(2);
-        uploadIcon.innerHTML = '<i class="fas fa-check"></i>';
+        const check = document.createElement('i');
+        check.className = 'fas fa-check';
+        uploadIcon.replaceChildren(check);
         uploadIcon.classList.add('success');
         uploadTitle.textContent = file.name;
         uploadSubtitle.classList.remove('text-danger');
@@ -53,7 +55,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     uploadForm.addEventListener('submit', function () {
-        uploadBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Processing…';
+        const spinner = document.createElement('span');
+        spinner.className = 'spinner-border spinner-border-sm me-2';
+        uploadBtn.replaceChildren(spinner, document.createTextNode('Processing…'));
         uploadBtn.disabled = true;
     });
 
