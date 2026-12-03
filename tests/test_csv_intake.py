@@ -77,6 +77,12 @@ class IntakeTests(unittest.TestCase):
         self.assertIn('CourseSectionNumber', header)
         self.assertEqual(rows[1][header.index('CourseSectionNumber')], 'All sections')
 
+    def test_alias_does_not_duplicate_an_existing_column(self):
+        header = HEADER + ['Course Title']
+        rows = self.normalize(encode([header] + [r + ['Legacy title'] for r in DATA]))
+        self.assertEqual(rows[0].count('CourseTitle'), 1)
+        self.assertIn('Course Title', rows[0])
+
     def test_missing_response_id_is_generated(self):
         keep = [i for i, h in enumerate(HEADER) if h != 'ResponseId']
         rows = self.normalize(encode([[r[i] for i in keep] for r in [HEADER] + DATA]))

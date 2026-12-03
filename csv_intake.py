@@ -123,10 +123,15 @@ def _trim_empty_columns(rows):
 
 
 def _canonical_header(header):
+    names = [cell.strip().strip('"').strip() for cell in header]
+    present = set(names)
     out = []
-    for cell in header:
-        name = cell.strip().strip('"').strip()
-        out.append(_HEADER_ALIASES.get(name.lower(), name))
+    for name in names:
+        alias = _HEADER_ALIASES.get(name.lower(), name)
+        # Only rename when the export lacks that column; Qualtrics files can carry
+        # both "CourseTitle" and "Course Title", and duplicates confuse analysis.
+        out.append(alias if alias == name or alias not in present else name)
+        present.add(out[-1])
     return out
 
 

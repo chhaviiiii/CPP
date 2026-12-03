@@ -107,8 +107,8 @@ ALLOWED_EXTENSIONS = {'csv', 'tsv'}
 VALID_ANALYSIS_TYPES = {'instructor_section_reports', 'course_section_analysis_report'}
 MAX_CSV_ROWS = 10000
 MAX_CSV_COLUMNS = 250
-MAX_REPORT_COUNT = 100
-MAX_RESULTS_BYTES = 75 * 1024 * 1024
+MAX_REPORT_COUNT = 500
+MAX_RESULTS_BYTES = 150 * 1024 * 1024
 REPORT_MANIFEST = 'manifest.json'
 _UUID_RE = re.compile(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', re.I
@@ -465,6 +465,40 @@ def load_report_manifest(sid):
     ]
 
 
+def _is_blank(series):
+    return series.isna() | series.astype(str).str.strip().isin(['', 'nan', 'None'])
+
+
+def unattributed_responses(analyzer, analysis_type):
+    """Count responses that could not be placed in any report (counts only)."""
+    df = getattr(analyzer, 'df', None)
+    if df is None or len(df) == 0:
+        return None
+    if analysis_type == 'instructor_section_reports':
+        column = 'Facilitator' if 'Facilitator' in df.columns else 'Instructor'
+        if column not in df.columns:
+            return None
+        missing = int(_is_blank(df[column]).sum())
+        reason = 'no facilitator or instructor'
+        fix = ('In Qualtrics, make sure every response has the facilitator question (Q1) '
+               'answered or the Instructor embedded-data field filled, then export again.')
+    else:
+        columns = [c for c in ('CourseNumber', 'CourseSectionNumber', 'CourseTitle')
+                   if c in df.columns]
+        if not columns:
+            return None
+        blank = _is_blank(df[columns[0]])
+        for c in columns[1:]:
+            blank = blank | _is_blank(df[c])
+        missing = int(blank.sum())
+        reason = 'no course number, section or course title'
+        fix = ('In Qualtrics, make sure the CourseNumber, CourseSectionNumber and CourseTitle '
+               'embedded-data fields are filled for every response, then export again.')
+    if missing == 0:
+        return None
+    return {'missing': missing, 'total': int(len(df)), 'reason': reason, 'fix': fix}
+
+
 def prepare_report_manifest(sid, pdf_files):
     folder = safe_session_path(sid)
     records = []
@@ -588,16 +622,26 @@ def upload_file():
             for name in pdf_files
         )
         if len(pdf_files) > MAX_REPORT_COUNT or result_bytes > MAX_RESULTS_BYTES:
-            raise ValueError('Generated report set exceeds application limits')
+            delete_session_folder(sid)
+            session.pop('result_sid', None)
+            audit('upload_too_many_reports', analysis_type=analysis_type,
+                  report_count=len(pdf_files))
+            flash(f'This file would produce {len(pdf_files)} reports, more than the '
+                  f'{MAX_REPORT_COUNT} that can be generated at once. In Qualtrics, '
+                  'filter the export to fewer courses or a shorter date range and try again.')
+            return redirect('/')
         report_records = prepare_report_manifest(sid, pdf_files)
 
+        unattributed = unattributed_responses(analyzer, analysis_type)
         audit('reports_generated', analysis_type=analysis_type, session=sid,
-              report_count=len(report_records))
+              report_count=len(report_records),
+              unattributed=unattributed['missing'] if unattributed else 0)
         return render_template('results.html',
                                session_id=sid,
                                reports=report_records,
                                total_files=len(report_records),
-                               analysis_type=analysis_type)
+                               analysis_type=analysis_type,
+                               unattributed=unattributed)
 
     except Exception:
         log.error('Upload processing failed (%s)', type(sys.exc_info()[1]).__name__)
