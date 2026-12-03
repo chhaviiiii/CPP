@@ -1,4 +1,10 @@
 """Responses that cannot be placed in a report are counted and explained."""
+import os as _os
+import sys as _sys
+_APP_DIR = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), 'courseinsights')
+if _APP_DIR not in _sys.path:
+    _sys.path.insert(0, _APP_DIR)
+
 import os
 import types
 import unittest

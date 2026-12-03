@@ -3,6 +3,8 @@
 # No sign-in: only this computer can reach it, so its own login protects it.
 # Survey data stays on this machine. Uploads and reports live in memory
 # (tmpfs) inside the container and are gone when it stops.
+name: courseinsights
+
 services:
   courseinsights:
     build: .

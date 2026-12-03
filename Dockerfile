@@ -10,12 +10,12 @@ RUN apt-get update \
 
 WORKDIR /app
 
-COPY requirements.txt .
+COPY requirements/requirements.txt .
 RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 
-COPY --chown=courseinsights:courseinsights app.py csv_intake.py privacy_controls.py survey_analyzer.py comprehensive_course_section_analysis.py ./
-COPY --chown=courseinsights:courseinsights templates/ templates/
-COPY --chown=courseinsights:courseinsights static/ static/
+COPY --chown=courseinsights:courseinsights courseinsights/*.py ./
+COPY --chown=courseinsights:courseinsights courseinsights/templates/ templates/
+COPY --chown=courseinsights:courseinsights courseinsights/static/ static/
 
 ENV PORT=8080 \
     PYTHONUNBUFFERED=1 \

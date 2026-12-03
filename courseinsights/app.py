@@ -196,6 +196,8 @@ def _sweep_on_request():
 # Local mode: single-user run on the operator's own computer (Docker on
 # 127.0.0.1), where the computer's own login is the access control. It is
 # refused on any production/hosted deployment.
+APP_VERSION = '1.0.0'
+
 LOCAL_MODE = os.environ.get('LOCAL_MODE', '').strip().lower() in ('1', 'true', 'yes')
 if LOCAL_MODE and IS_PRODUCTION:
     raise RuntimeError('LOCAL_MODE cannot be used in production.')
@@ -270,7 +272,7 @@ def local_mode_session():
 
 @app.context_processor
 def inject_local_mode():
-    return {'local_mode': LOCAL_MODE}
+    return {'local_mode': LOCAL_MODE, 'app_version': APP_VERSION}
 
 
 def login_required(f):

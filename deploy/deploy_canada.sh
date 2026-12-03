@@ -4,7 +4,7 @@ set -euo pipefail
 export FLYCTL_INSTALL="${FLYCTL_INSTALL:-$HOME/.fly}"
 export PATH="$FLYCTL_INSTALL/bin:$PATH"
 
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 command -v fly >/dev/null || {
   echo "flyctl is required. Install it from https://fly.io/docs/flyctl/install/"
@@ -12,10 +12,10 @@ command -v fly >/dev/null || {
 }
 
 echo "Running security and privacy regression tests..."
-python3 -m unittest discover -s tests -q
+PYTHONPATH=courseinsights python3 -m unittest discover -s tests -q
 
 echo "Deploying a fresh Dockerfile build to Fly.io app cpp in Toronto..."
-fly deploy --app cpp --ha=false --depot=false
+fly deploy . --config deploy/fly.toml --app cpp --ha=false --depot=false
 
 echo
 fly ips list --app cpp

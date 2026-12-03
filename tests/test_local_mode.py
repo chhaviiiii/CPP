@@ -1,3 +1,9 @@
+import os as _os
+import sys as _sys
+_APP_DIR = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), 'courseinsights')
+if _APP_DIR not in _sys.path:
+    _sys.path.insert(0, _APP_DIR)
+
 import os
 import subprocess
 import sys
@@ -23,7 +29,7 @@ def run(env_extra):
            if k not in ('APP_ENV', 'FLY_APP_NAME', 'FLY_MACHINE_ID', 'RAILWAY_ENVIRONMENT',
                         'APP_PASSWORD', 'AUTHORIZED_OPERATORS', 'LOCAL_MODE')}
     env.update(env_extra)
-    return subprocess.run([sys.executable, '-c', SCRIPT], cwd=ROOT, env=env,
+    return subprocess.run([sys.executable, '-c', SCRIPT], cwd=os.path.join(ROOT, 'courseinsights'), env=env,
                           capture_output=True, text=True, timeout=120)
 
 

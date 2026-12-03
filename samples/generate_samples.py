@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-sys.path.insert(0, REPO)
+sys.path.insert(0, os.path.join(REPO, 'courseinsights'))
 
 from csv_intake import normalize_upload  # noqa: E402
 from survey_analyzer import SurveyAnalysisPDFSystem  # noqa: E402

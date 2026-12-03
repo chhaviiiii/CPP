@@ -1,4 +1,10 @@
 """Uploads in different export formats are normalized or clearly refused."""
+import os as _os
+import sys as _sys
+_APP_DIR = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), 'courseinsights')
+if _APP_DIR not in _sys.path:
+    _sys.path.insert(0, _APP_DIR)
+
 import csv
 import io
 import os
