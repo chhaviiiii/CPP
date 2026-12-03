@@ -2,3 +2,14 @@
 *.docx binary
 *.bat text eol=crlf
 *.command text eol=lf
+
+# Keep the "Download ZIP" of main limited to what is needed to run the app.
+.github/ export-ignore
+tests/ export-ignore
+deploy/ export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore
+SECURITY.md export-ignore
+requirements/requirements-ci.* export-ignore
+requirements/requirements.in export-ignore
+requirements/requirements-dev.txt export-ignore

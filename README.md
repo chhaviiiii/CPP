@@ -6,10 +6,10 @@ Docker Desktop, so survey data never leaves the machine.
 
 ## Download
 
-**[Download the latest version](https://github.com/chhaviiiii/CPP/releases/latest)**:
-open the release and download `CourseInsights-<version>.zip` under **Assets**.
+**[Download CourseInsights (ZIP)](https://github.com/chhaviiiii/CPP/archive/refs/heads/main.zip)**
 
-The version you have is shown at the bottom of every CourseInsights page.
+This link always gives the newest version. To update, download it again,
+unzip it and double-click the start file; your old folder can be deleted.
 
 **Step-by-step guide, from the Qualtrics export to the PDF reports:**
 [CourseInsights user guide](https://docs.google.com/document/d/1SY2hDNc3CgfiCZPx2YEfXAAD5_LMtxqBjMF1_XqrzK4/edit)
@@ -17,7 +17,7 @@ The version you have is shown at the bottom of every CourseInsights page.
 ## Quick start
 
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once.
-2. Unzip the download.
+2. Unzip the download (a folder called `CPP-main`).
 3. Double-click **Start CourseInsights.command** (Mac) or **Start CourseInsights.bat** (Windows).
    The first start takes a few minutes. Your browser then opens
    <http://127.0.0.1:8765>.
